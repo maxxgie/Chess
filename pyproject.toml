@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grandmaster-chess-studio"
+version = "1.0.0"
+description = "A professional, offline-first desktop chess engine, analysis workstation, trainer, and database."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Grandmaster Chess Studio" }]
+license = { text = "MIT" }
+dependencies = [
+    "chess>=1.11",
+    "PySide6>=6.6",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-qt>=4.4", "psutil>=5.9"]
+
+[project.scripts]
+gcs = "grandmaster_chess_studio.app:main"
+grandmaster-chess-studio = "grandmaster_chess_studio.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["src"]
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
