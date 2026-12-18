@@ -10,6 +10,7 @@ import chess
 
 from ..core.board_state import GameState
 from ..core.engine_service import EngineService
+from ..core.openpiece import noop as _noop  # type: ignore  # placeholder removed below
 from ..models import AnalysisResult
 
 

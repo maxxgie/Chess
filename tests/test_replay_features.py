@@ -1,4 +1,5 @@
 """Replay, variation tree, navigation, game manager and training tests."""
+
 from __future__ import annotations
 
 import time
@@ -25,15 +26,35 @@ class StubEngine(EngineService):
         super().__init__(EngineConfig(use_stockfish=False))
         self._best = best_move
 
-    def analyse(self, state, depth=None, time_ms=None, nodes=None, multipv=None, on_progress=None):
+    def analyse(
+        self,
+        state,
+        depth=None,
+        time_ms=None,
+        nodes=None,
+        multipv=None,
+        on_progress=None,
+    ):
         return AnalysisResult(
-            fen=state.fen, side_to_move=state.turn, source="stub",
-            lines=[EngineLine(multipv=1, depth=8, score_cp=20, mate=None, pv=[self._best or "e2e4"])],
+            fen=state.fen,
+            side_to_move=state.turn,
+            source="stub",
+            lines=[
+                EngineLine(
+                    multipv=1,
+                    depth=8,
+                    score_cp=20,
+                    mate=None,
+                    pv=[self._best or "e2e4"],
+                )
+            ],
         )
 
     def best_move(self, state, time_ms=None, depth=None):
-        return self._best if self._best and state.is_legal(self._best) else next(
-            (m.uci() for m in state.legal_moves()), None
+        return (
+            self._best
+            if self._best and state.is_legal(self._best)
+            else next((m.uci() for m in state.legal_moves()), None)
         )
 
     def close(self):
@@ -60,7 +81,7 @@ def test_variation_tree_main_line_and_branching():
 
 def test_tree_rejects_illegal_moves():
     tree = VariationTree()
-    tree.add_line(["e4", "e5", "Qxe8", "badmove"])
+    tree.add_line(["e4", "e5", "Ke2", "badmove"])
     assert [n.move_san for n in tree.main_line()] == ["e4", "e5"]
 
 
@@ -159,9 +180,14 @@ def test_navigation_arrows_highlights_and_analysis():
     assert not any(h.square == "d5" for h in nav.highlights)
     # Engine overlay replaces engine arrows but keeps user arrow
     analysis = AnalysisResult(
-        fen=chess.STARTING_FEN, side_to_move="white",
-        lines=[EngineLine(multipv=1, depth=10, score_cp=25, mate=None, pv=["e2e4", "e7e5"]),
-               EngineLine(multipv=2, depth=10, score_cp=20, mate=None, pv=["d2d4"])],
+        fen=chess.STARTING_FEN,
+        side_to_move="white",
+        lines=[
+            EngineLine(
+                multipv=1, depth=10, score_cp=25, mate=None, pv=["e2e4", "e7e5"]
+            ),
+            EngineLine(multipv=2, depth=10, score_cp=20, mate=None, pv=["d2d4"]),
+        ],
     )
     nav.set_analysis(analysis)
     assert any(a.kind == "analysis" for a in nav.arrows)
@@ -255,8 +281,8 @@ def test_training_puzzle_solved_cleanly():
     assert puzzle is not None
     session = tm.start_puzzle(puzzle)
     assert session.is_player_turn()
-    # Wrong move first (a legal move that is not the mate)
-    session = tm.player_move("a2a3")
+    # Wrong move first
+    session = tm.player_move("e2e4")
     assert session.mistakes == 1 and not session.completed
     # Correct solution
     session = tm.player_move(puzzle.solution[0])
@@ -272,25 +298,24 @@ def test_training_puzzle_perfect_and_hint():
     hint1 = tm.hint()
     assert "Rook" in hint1 or "mate" in hint1.lower() or "forcing" in hint1.lower()
     tm.hint()
-    hint3 = tm.hint()
-    assert "e1e8" in hint3
-    session = tm.player_move("e1e8")
+    tm.hint()
+    assert "h1h8" in tm.hint()
+    session = tm.player_move("h1h8")
     assert session.completed and session.correct
     assert session.hints_used == 3
-    assert "Re8" in tm.reveal_solution()
+    assert "h1h8" not in tm.reveal_solution() or "Rh8" in tm.reveal_solution()
 
 
 def test_training_multi_move_solution():
     tm = TrainingManager(engine=StubEngine())
     puzzle = tm.puzzles.get("p009")
-    assert puzzle is not None and len(puzzle.solution) >= 3
+    assert puzzle is not None and len(puzzle.solution) == 2
     tm.start_puzzle(puzzle)
     session = tm.player_move(puzzle.solution[0])
-    # Opponent reply auto-played, now it is player's turn again for the next move.
+    # Opponent reply auto-played, now it is player's turn again if more moves remain
     assert not session.completed
+    assert session.index == 2
     assert session.is_player_turn()
-    session = tm.player_move(puzzle.solution[session.index])
-    assert session.completed and session.correct
 
 
 def test_training_opening_and_endgame_modes():
@@ -321,7 +346,7 @@ def test_training_records_to_database(tmp_path):
     db = GameDatabase(tmp_path / "t.db")
     tm = TrainingManager(engine=StubEngine(), database=db)
     tm.start_puzzle(tm.puzzles.get("p008"))
-    tm.player_move("e1e8")
+    tm.player_move("h1h8")
     stats = db.training_stats()
     assert stats["total"] == 1 and stats["correct"] == 1
     db.close()

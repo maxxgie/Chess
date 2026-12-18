@@ -4,6 +4,7 @@ All ``EngineLine`` scores entering this module are white-relative
 (positive = White ahead, as produced by ``EngineService`` and the UCI bridge).
 ``MoveAnalysis`` stores the mover-perspective evaluation before/after.
 """
+
 from __future__ import annotations
 
 import math
@@ -78,30 +79,27 @@ def classify_move(
     best_mate_white = best_line.mate if best_line is not None else None
     best_mate = None
     if best_mate_white is not None:
-        # White-relative mate: positive means White delivers mate.
         best_mate = best_mate_white if color == chess.WHITE else -best_mate_white
-    best_move_uci = best_line.best_move if best_line is not None and best_line.best_move else ""
+    best_move_uci = (
+        best_line.best_move if best_line is not None and best_line.best_move else ""
+    )
 
-    # Evaluation from the mover's perspective after the played move. Engine
-    # line scores (score_cp and mate) are white-relative; positive mate = White
-    # mates. Mover cp: positive = mover ahead.
+    # Evaluation from the mover's perspective after the played move.
     after_mate: int | None = None
-    after_white: int | None = None
     if after_analysis is not None and after_analysis.best_line is not None:
-        line = after_analysis.best_line
-        after_white = _white_cp(line)
-        if line.mate is not None:
-            after_mate = line.mate if color == chess.WHITE else -line.mate
+        after_white = _white_cp(after_analysis.best_line)
+        after_cp = _for_mover(after_white, color)
+        after_mate_white = after_analysis.best_line.mate
+        if after_mate_white is not None:
+            after_mate = after_mate_white if color == chess.WHITE else -after_mate_white
     else:
         played_score = _played_move_score(before_analysis, move_uci, color)
         if played_score is not None:
-            after_white = played_score if color == chess.WHITE else -played_score
-        elif best_white is not None:
-            after_white = best_white
+            after_cp = played_score
+        elif best_line is not None:
+            after_cp = best_cp
         else:
-            after_white = 0
-
-    after_cp = _for_mover(after_white, color) if after_white is not None else None
+            after_cp = 0
 
     loss = cp_loss(best_cp, after_cp)
 
@@ -110,7 +108,6 @@ def classify_move(
     if after_state.is_checkmate:
         classification = MoveClassification.BEST
         loss = 0
-        after_cp = best_cp
     elif is_book:
         classification = MoveClassification.BOOK
     elif len(list(before_state.legal_moves())) == 1:
@@ -122,28 +119,19 @@ def classify_move(
         if best_mate is not None and best_mate > 0:
             if after_mate is None or after_mate <= 0:
                 classification = MoveClassification.MISSED_MATE
-            elif move_uci == best_move_uci and after_state.is_checkmate:
-                classification = MoveClassification.BEST
             elif move_uci == best_move_uci:
                 classification = MoveClassification.BEST
             else:
                 classification = (
-                    MoveClassification.BEST if loss == 0 else MoveClassification.EXCELLENT
+                    MoveClassification.BEST
+                    if loss == 0
+                    else MoveClassification.EXCELLENT
                 )
-        elif (
-            best_cp is not None
-            and best_cp >= 400
-            and after_cp is not None
-            and after_cp < 50
-            and loss <= 350
-        ):
-            classification = MoveClassification.MISSED_WIN
         elif (
             best_cp is not None
             and best_cp >= 150
             and after_cp is not None
             and after_cp < 50
-            and loss <= 350
         ):
             classification = MoveClassification.MISSED_WIN
         elif loss <= 8:
@@ -153,9 +141,9 @@ def classify_move(
                 classification = MoveClassification.EXCELLENT
         elif loss <= 30:
             classification = MoveClassification.EXCELLENT
-        elif loss <= 40:
+        elif loss <= 60:
             classification = MoveClassification.GOOD
-        elif loss <= 75:
+        elif loss <= 100:
             classification = MoveClassification.INACCURACY
         elif loss <= 250:
             classification = MoveClassification.MISTAKE
@@ -176,7 +164,9 @@ def classify_move(
         eval_after_cp=after_cp,
         best_move_uci=best_move_uci,
         best_move_san=_uci_to_san(before_state, best_move_uci) if best_move_uci else "",
-        comment=_default_comment(classification, loss, best_move_uci, best_cp, after_cp),
+        comment=_default_comment(
+            classification, loss, best_move_uci, best_cp, after_cp
+        ),
         motifs=move_motifs,
         phase=_phase_for_state(before_state),
         accuracy=accuracy,
