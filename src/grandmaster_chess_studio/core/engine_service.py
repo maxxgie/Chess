@@ -109,9 +109,7 @@ class EngineService:
         sf = self._ensure_stockfish() if self.config.use_stockfish else None
         if sf is not None and not self._cancel.is_set():
             try:
-
                 def on_info(info: UCIInfo) -> None:
-                    # Progressive update callback with partial lines.
                     if on_progress is None:
                         return
                     partial = self._partial_result(state, [info], "stockfish", depth)
@@ -130,31 +128,38 @@ class EngineService:
                 )
                 source = "stockfish"
             except Exception:
-                log.exception(
-                    "Stockfish analysis failed; falling back to internal engine"
-                )
+                log.exception("Stockfish analysis failed; falling back to internal engine")
                 lines = []
 
         if not lines and not self._cancel.is_set():
-            limits = SearchLimits(
-                depth=depth or 10, time_ms=time_ms, nodes=nodes or None, multipv=multipv
-            )
-            result = self.internal.search(state, limits)
-            # Internal SearchResult.lines are already white-relative (see
-            # SearchEngine.search_board); only construct the fallback line here.
-            lines = result.lines or [
-                EngineLine(
-                    multipv=1,
-                    depth=result.depth,
-                    score_cp=result.score_white,
-                    mate=None,
-                    pv=list(result.pv),
-                    nodes=result.nodes,
-                    nps=result.nps,
-                    time_ms=result.elapsed_ms,
+            sf = None if self.config.use_stockfish else sf
+            try:
+                limits = SearchLimits(
+                    depth=depth or 10, time_ms=time_ms, nodes=nodes or None, multipv=multipv
                 )
-            ]
-            source = "internal"
+                result = self.internal.search(state, limits)
+                lines = result.lines or [
+                    EngineLine(
+                        multipv=1,
+                        depth=result.depth,
+                        score_cp=result.score_white,
+                        mate=None,
+                        pv=list(result.pv),
+                        nodes=result.nodes,
+                        nps=result.nps,
+                        time_ms=result.elapsed_ms,
+                    )
+                ]
+                source = "internal"
+            except Exception:
+                log.exception("Internal engine analysis failed; returning legal fallback")
+                lines = []
+
+        if not lines and not state.is_game_over:
+            legal = sorted(state.legal_uci())
+            if legal:
+                lines = [EngineLine(multipv=1, depth=0, score_cp=0, mate=None, pv=[legal[0]])]
+                source = "fallback"
 
         elapsed = int((time.perf_counter() - started) * 1000)
         analysis = AnalysisResult(
@@ -219,13 +224,19 @@ class EngineService:
     def best_move(
         self, state: GameState, time_ms: int | None = None, depth: int | None = None
     ) -> str | None:
+        if state.is_game_over:
+            return None
         result = self.analyse(
             state,
             depth=depth or self.config.depth,
             time_ms=time_ms or self.config.time_ms,
             multipv=1,
         )
-        return result.best_line.best_move if result.best_line else None
+        candidate = result.best_line.best_move if result.best_line else None
+        if candidate and state.is_legal(candidate):
+            return candidate
+        legal = sorted(state.legal_uci())
+        return legal[0] if legal else None
 
     def quick_score(
         self, state: GameState, depth: int = 6, time_ms: int | None = None

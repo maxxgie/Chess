@@ -90,14 +90,18 @@ class MainWindowUI:
         )
         self.docks["explorer"] = self.right_dock
 
-        # Bottom: tabs (Review, Analysis board / Coach, Training)
+        # Bottom: tabs (Review, Analysis board / Coach, Training, Grandmaster)
         self.review_panel = ReviewPanel()
         self.coach_panel = CoachPanel()
         self.training_panel = TrainingPanel(puzzles=self.puzzle_repo)
+        from .grandmaster_panel import GrandmasterTrainingWidget
+
+        self.grandmaster_widget = GrandmasterTrainingWidget(getattr(self, "gm_trainer", None))
         self.bottom_tabs = QtWidgets.QTabWidget()
         self.bottom_tabs.addTab(self.review_panel, "Game Review")
         self.bottom_tabs.addTab(self.coach_panel, "Coach")
         self.bottom_tabs.addTab(self.training_panel, "Training")
+        self.bottom_tabs.addTab(self.grandmaster_widget, "Grandmaster")
         self.bottom_dock = QtWidgets.QDockWidget("Coach & Training", self)
         self.bottom_dock.setWidget(self.bottom_tabs)
         self.bottom_dock.setMinimumHeight(210)
@@ -425,6 +429,55 @@ class MainWindowUI:
         play_bar.addAction(a["engine_on"])
         play_bar.addAction(a["offer_draw"])
         play_bar.addAction(a["resign"])
+
+        # Opponent personality selector + Grandmaster mode
+        from ...core.personalities import list_personalities
+
+        play_bar.addSeparator()
+        label = QtWidgets.QLabel("Opponent: ")
+        label.setStyleSheet("color:#9fb0c7;padding-left:6px;")
+        play_bar.addWidget(label)
+        self.personality_combo = QtWidgets.QComboBox()
+        self.personality_combo.setMinimumWidth(220)
+        self.personality_combo.setToolTip(
+            "Choose the Grandmaster opponent's playing style. "
+            "Personalities influence opening choices, risk tolerance, exchanges "
+            "and tactical decisions — not just strength."
+        )
+        for prof in list_personalities():
+            self.personality_combo.addItem(prof.name, prof.key)
+            self.personality_combo.setItemData(
+                self.personality_combo.count() - 1, prof.description, QtCore.Qt.ItemDataRole.ToolTipRole
+            )
+        play_bar.addWidget(self.personality_combo)
+        # Default to the Universal Grandmaster (matches MainWindow.personality).
+        default_idx = self.personality_combo.findData("universal")
+        if default_idx >= 0:
+            self.personality_combo.blockSignals(True)
+            self.personality_combo.setCurrentIndex(default_idx)
+            self.personality_combo.blockSignals(False)
+        self.personality_combo.currentIndexChanged.connect(self._on_personality_combo_changed)
+        self.adaptive_action = QtGui.QAction("Adaptive Opponent", self)
+        self.adaptive_action.setToolTip("Pick the personality that best challenges you, based on your games")
+        play_bar.addAction(self.adaptive_action)
+        self.gm_action = QtGui.QAction("Think Like a Grandmaster", self)
+        self.gm_action.setToolTip("Advanced Grandmaster training mode")
+        play_bar.addSeparator()
+        play_bar.addAction(self.gm_action)
+
+        # Add the Grandmaster action to the Training menu as well.
+        # (kept here to avoid another pass over the menu builder)
+        for menu in self.menuBar().actions():
+            if menu.text().replace("&", "").strip().lower() == "training":
+                if hasattr(menu, "menu") and menu.menu() is not None:
+                    menu.menu().addSeparator()
+                    menu.menu().addAction(self.gm_action)
+                break
+
+    def _on_personality_combo_changed(self, index: int) -> None:
+        key = self.personality_combo.itemData(index)
+        if key:
+            self.on_select_personality(str(key))
 
     def _build_status_bar(self) -> None:
         self.status_label = QtWidgets.QLabel("Ready")

@@ -279,3 +279,113 @@ def test_standings_ui_math():
     )
     assert standings[0]["engine"] == "A"
     assert standings[0]["points"] == 2.0
+
+
+# ------------------------------------------------ Grandmaster mode & personalities
+def test_grandmaster_tab_and_personality_selector_present(window):
+    assert window.bottom_tabs.count() >= 4
+    tab_names = [window.bottom_tabs.tabText(i) for i in range(window.bottom_tabs.count())]
+    assert "Grandmaster" in tab_names
+    assert window.personality_combo.count() == 5
+    assert window.personality_combo.currentData() == "universal"
+
+
+def test_personality_selection_changes_opponent_and_game_labels(window):
+    window.on_select_personality("aggressive")
+    assert window.personality.key == "aggressive"
+    assert window.personality.name == "Aggressive Grandmaster"
+    # Combo reflects the selection
+    idx = window.personality_combo.findData("aggressive")
+    assert window.personality_combo.currentIndex() == idx
+    window._enter_play_mode(clock_minutes=0)
+    assert window.game_manager.session.black == "Aggressive Grandmaster"
+    assert window.game_manager.session.tags.get("OpponentPersonality") == "aggressive"
+
+
+def test_personality_engine_reply_uses_profile(window, app):
+    window.on_select_personality("defensive")
+    window._enter_play_mode(clock_minutes=0)
+    window.on_board_move("e2e4")
+    assert window.game_manager.session.pgn_moves == ["e2e4"]
+    import time
+
+    deadline = time.time() + 15
+    while time.time() < deadline and len(window.game_manager.session.pgn_moves) < 2:
+        app.processEvents()
+        time.sleep(0.02)
+    assert len(window.game_manager.session.pgn_moves) == 2
+    # The reply comes from the personality worker (a legal move after 1.e4)
+    after_e4 = window.game_manager.session.state
+    assert after_e4.ply == 2
+    assert len(window.game_manager.session.pgn_moves[1]) in (4, 5)
+
+
+def test_adaptive_personality_advice_updates_window(window):
+    window.on_choose_adaptive_personality()
+    assert window.personality.key in ("aggressive", "positional", "tactical", "defensive", "universal")
+    assert window.coach_panel.chat.toPlainText()
+
+
+def test_grandmaster_mode_flow_through_window(window, app):
+    # Enter mode via action handler
+    window.on_grandmaster_mode()
+    assert window.mode == "training"
+    assert window._gm_active is True
+    widget = window.grandmaster_widget
+    assert widget.trainer is window.gm_trainer
+    # Start a built-in position from the widget
+    widget._refresh_pool()
+    assert widget._pool
+    widget._on_start_clicked()
+    app.processEvents()
+    # The position is loaded onto the board and phase is THINKING
+    assert window.gm_trainer.phase == "thinking"
+    assert window.board.state.fen == window.gm_trainer.state().fen
+    position = window.gm_trainer.position
+    assert position is not None
+    # Think independently: analysis is paused (no auto analysis)
+    # Commit a legal move on the board
+    legal = [m.uci() for m in window.gm_trainer.state().legal_moves()]
+    assert legal
+    committed = legal[0]
+    window.on_board_move(committed)
+    app.processEvents()
+    assert window._gm_committed is True
+    assert window.gm_trainer.phase == "revealed"
+    assert window.gm_trainer.report is not None
+    report = window.gm_trainer.report
+    assert report.committed_move == committed
+    # The panel shows the Grandmaster Thinking Report
+    html = widget.report_browser.toPlainText()
+    assert "Grandmaster Thinking Report" in html
+    assert "What a strong player notices first" in html
+    assert "Candidate move comparison" in html
+    assert "Grandmaster approach" in html
+    # A second move is rejected (already committed)
+    window.on_board_move(legal[0])
+    assert window._gm_committed is True
+
+
+def test_grandmaster_reset_and_next(window, app):
+    window.on_grandmaster_mode()
+    widget = window.grandmaster_widget
+    widget._refresh_pool()
+    widget._on_start_clicked()
+    app.processEvents()
+    legal = [m.uci() for m in window.gm_trainer.state().legal_moves()]
+    window.on_board_move(legal[0])
+    assert window._gm_committed
+    window.on_gm_reset_position()
+    assert window._gm_committed is False
+    window.on_gm_next_position()
+    app.processEvents()
+    assert window.gm_trainer.position is not None
+
+
+def test_post_game_personality_insight_generated(window):
+    window.on_select_personality("aggressive")
+    window._enter_play_mode(clock_minutes=0)
+    window.on_board_move("e2e4")
+    window.game_manager.resign(True)
+    app_text = window.coach_panel.chat.toPlainText()
+    assert "Aggressive" in app_text or "personality" in app_text.lower() or "open files" in app_text.lower()

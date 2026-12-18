@@ -123,6 +123,52 @@ The **Chess Intelligence** dock (left, tabbed with Moves) provides:
 | Ctrl+P | Next puzzle |
 | Ctrl+Shift+C / Ctrl+Shift+V | Copy / paste FEN |
 
+### Advanced Grandmaster Training Mode ("Think Like a Grandmaster")
+
+The **Grandmaster** tab in the bottom dock runs a professional training workflow:
+
+1. **Think independently** — a critical position is loaded (from the Grandmaster &
+tactical library or from mistakes in your own games). Nothing interrupts you:
+analyse, try candidate moves and calculate.
+2. **Commit** — play your move on the board. The position can also be reset to
+think again.
+3. **Grandmaster Thinking Report** — after you commit you get:
+   * *What a strong player notices first* (imbalances, weak squares, motifs).
+   * *Critical factors*: strategic, tactical, plan, dynamic, defensive, calculation.
+   * *Position assessment*: what the position demands, who is better, position type.
+   * *Candidate move comparison*: your move (evaluation, why it works, strengths,
+     weaknesses) vs the Grandmaster candidate (evaluation, why stronger, resulting position).
+   * *Calculation report*: the key variations, which moves work/fail and why.
+   * *Mistake analysis*: the chess reason behind an error — not just "-3.5".
+   * *Reveal*: your idea, the stronger idea, and the Grandmaster approach.
+   * *Practical advice*: what a strong tournament player focuses on here.
+4. Challenge positions include the built-in Grandmaster/tactical library and
+   critical positions mined from your own games. A challenge asks
+   "Find the strongest continuation" — never basic questions.
+
+### Human-Like Grandmaster Personalities
+
+The **Play Mode** toolbar has an **Opponent** selector. Personalities replace
+artificial difficulty levels with recognizable playing styles that influence
+opening choice, risk tolerance, exchanges, tactical decisions, endgame
+preferences and thinking time (each still plays strong chess):
+
+* **Aggressive Grandmaster** — dynamic attacker: initiative, attacking chances,
+  calculated risks and sacrifices for activity.
+* **Positional Grandmaster** — technical strategist: gradual improvement, avoids
+  risks, converts small advantages and prefers favourable endgames.
+* **Tactical Specialist** — calculation monster: forcing lines, combinations,
+  punishes inaccuracies immediately.
+* **Defensive Grandmaster** — elite defender: absorbs pressure, exchanges
+  attacking pieces, finds counterplay and resources in worse positions.
+* **Universal Grandmaster** — complete player: adapts style to the position and
+  balances strategy and tactics (strongest overall opponent).
+
+After a game the coach explains the result in terms of the opponent's style
+(e.g. "You allowed the aggressive player to open files against your king"),
+and **Adaptive Opponent** picks the personality that best challenges you based
+on your strengths, weaknesses and previous games.
+
 ## Extensibility
 
 * `core/interfaces.py` defines structural protocols (`IEngine`, `IEvaluator`,
@@ -137,11 +183,12 @@ The **Chess Intelligence** dock (left, tabbed with Moves) provides:
 
 ## Quality
 
-* 150+ automated tests: perft reference suite (6 positions, up to 4,085,603
+* 170+ automated tests: perft reference suite (6 positions, up to 4,085,603
   nodes), FIDE rule edge cases, evaluator/search, SEE, Zobrist/TT, openings &
   transpositions, PGN/FEN round-trip, database integrity, replay/variations,
   game manager clocks/forfeits, training, tactics/coach/review, intelligence
-  subsystems, and headless UI interaction tests (Qt offscreen platform).
+  subsystems, the Grandmaster training mode, personalities and adaptive
+  opponent, and headless UI interaction tests (Qt offscreen platform).
 * Logging to `%LOCALAPPDATA%/GrandmasterChessStudio/logs/studio.log`; errors
   are handled defensively; the engine falls back from Stockfish to internal
   search automatically.

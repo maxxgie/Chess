@@ -78,18 +78,43 @@ class MoveReplyWorker(QtCore.QThread):
         depth: int = 10,
         time_ms: int = 800,
         parent: QtCore.QObject | None = None,
+        personality=None,
     ) -> None:
         super().__init__(parent)
         self.engine = engine
         self.state = state
         self.depth = depth
         self.time_ms = time_ms
+        self.personality = personality
 
     def run(self) -> None:  # noqa: D401
         try:
-            move = self.engine.best_move(
-                self.state, time_ms=self.time_ms, depth=self.depth
-            )
+            move = None
+            if self.personality is not None:
+                # Personality play: analyse MultiPV and choose a style-fitting move
+                from ..core.personalities import (
+                    PersonalityEngine,
+                    PersonalityProfile,
+                    get_personality,
+                )
+
+                profile = (
+                    get_personality(self.personality)
+                    if isinstance(self.personality, str)
+                    else self.personality
+                )
+                if isinstance(profile, PersonalityProfile):
+                    pe = PersonalityEngine(self.engine, profile)
+                    move = pe.choose_move(
+                        self.state,
+                        depth=self.depth,
+                        time_ms=pe.think_time_ms(self.time_ms),
+                        multipv=5,
+                    )
+            if not move:
+                move = self.engine.best_move(
+                    self.state, time_ms=self.time_ms, depth=self.depth
+                )
             if move:
                 self.moveReady.emit(move)
             else:

@@ -1,0 +1,419 @@
+﻿==== src/grandmaster_chess_studio/core/grandmaster_mode.py
+  class CriticalFactor
+  class CandidateMove
+     . to_dict self
+  class PositionAssessment
+     . to_dict self
+  class CandidateComparison
+     . to_dict self
+  class CalculationNote
+     . to_dict self
+  class ThinkingReport
+     . to_dict self
+  class TrainingPosition
+     . to_dict self
+  def _piece_name piece_type: int
+  def _is_light_square sq: int
+  def _describe_weak_squares board: chess.Board
+  def _describe_space board: chess.Board
+  def build_position_assessment state: GameState, analysis: AnalysisResult | None=None
+  def _classify_position_type board: chess.Board, phase: str, motifs: list
+  def _position_demands board: chess.Board, position_type: str, motifs: list, endgame
+  def build_critical_factors state: GameState, analysis: AnalysisResult | None=None
+  def _line_motifs board: chess.Board, move: chess.Move
+  def build_candidates state: GameState, analysis: AnalysisResult | None, limit: int=4
+  def _candidate_idea board: chess.Board, move: chess.Move, san: str, line: EngineLine
+  def _candidate_strengths board: chess.Board, move: chess.Move, line: EngineLine
+  def _candidate_weaknesses board: chess.Board, move: chess.Move
+  def _resulting_position_text board: chess.Board, move: chess.Move, line: EngineLine
+  def build_calculation_report state: GameState, analysis: AnalysisResult | None, committed_uci: str | None=None
+  def _san board: chess.Board, uci: str | None
+  def _pv_text board: chess.Board, pv: list[str]
+  def compare_candidate_moves state: GameState, analysis: AnalysisResult, committed_uci: str
+  def _evaluation_after_move state: GameState, uci: str
+  def analyse_mistake state: GameState, committed_uci: str, committed_san: str, classification: MoveClassification, cp_loss: int, comparison: CandidateComparison, assessment: PositionAssessment
+  def build_gm_approach comparison: CandidateComparison, assessment: PositionAssessment
+  def build_thinking_report state: GameState, committed_uci: str, analysis_before: AnalysisResult, analysis_after: AnalysisResult | None=None, opening_name: str=''
+  def _your_idea_text player: CandidateMove | None, committed_san: str
+  def _practical_advice state: GameState, assessment: PositionAssessment, ma: MoveAnalysis
+  class GrandmasterTrainer
+     . __init__ self, engine=None, opening_book=None, database=None
+     . builtin_positions self
+     . positions_from_personal_games self, limit: int=10
+     . challenge_pool self, include_personal: bool=True
+     . start_position self, position: TrainingPosition
+     . start_builtin self, index: int=0
+     . prepare_analysis self, depth: int=12, time_ms: int=1200, multipv: int=4
+     . commit_move self, move_uci: str, analysis_after: AnalysisResult | None=None
+     . reveal self
+     . state self
+     . reset self
+==== src/grandmaster_chess_studio/core/personalities.py
+  var log
+  class PersonalityProfile
+     . to_dict self
+  var AGGRESSIVE
+  var POSITIONAL
+  var TACTICAL
+  var DEFENSIVE
+  var UNIVERSAL
+  def get_personality key: str
+  def list_personalities 
+  def _piece_value piece_type: int
+  def _is_endgame_board board: chess.Board
+  def _move_is_sacrifice board: chess.Board, move: chess.Move
+  def _attack_bonus board: chess.Board, move: chess.Move, color: bool
+  def _bits mask: int
+  def _piece_activity_delta board: chess.Board, move: chess.Move, color: bool
+  def _is_capture_or_check board: chess.Board, move: chess.Move
+  def _initiative_bonus board: chess.Board, move: chess.Move, color: bool
+  def _opening_bonus board: chess.Board, move: chess.Move, profile: PersonalityProfile
+  def score_move_for_personality board: chess.Board, move: chess.Move, line: EngineLine, profile: PersonalityProfile, best_cp: float
+  def choose_move_for_personality state: GameState, analysis: AnalysisResult, profile: PersonalityProfile
+  class PersonalityEngine
+     . __init__ self, engine, profile: PersonalityProfile | None=None
+     . set_personality self, key_or_profile: str | PersonalityProfile
+     . choose_move self, state: GameState, depth: int=10, time_ms: int=900, multipv: int=5
+     . _reason self, state: GameState, analysis: AnalysisResult, chosen: str
+     . opening_preferences self
+     . think_time_ms self, base_ms: int
+  class PersonalityGameInsight
+     . to_text self
+     . to_dict self
+  def analyse_game_vs_personality personality, player_color: str, result: str, review=None
+  class PlayerProfileInsight
+  class AdaptiveOpponent
+     . __init__ self, database=None, player_name: str='Player'
+     . learn self, reviews=None
+     . recommend_personality self
+     . explain self
+==== src/grandmaster_chess_studio/features/game_manager.py
+  class ClockState
+     . start self, color: bool, now: float | None=None
+     . stop self
+     . tick self, now: float | None=None
+     . remaining self, color: bool
+     . switch self, color: bool, now: float | None=None
+  class GameSession
+     . is_over self
+  class GameManager
+     . __init__ self
+     . add_listener self, callback: Callable[[str, Any], None]
+     . _emit self, event: str, payload: Any=None
+     . new_game self, white: str='Player', black: str='Grandmaster Engine', clock_minutes: int=10, increment_seconds: int=0, start_fen: str | None=None, enable_clock: bool=True
+     . make_move self, move: str | chess.Move, source: str='human'
+     . _finish_by_flag self
+     . resign self, color: bool
+     . offer_draw self, by_color: bool
+     . accept_draw self
+     . decline_draw self
+     . claim_draw self
+     . undo self, plies: int=1
+     . legal_moves self
+     . is_over self
+     . result self
+     . tick_clock self
+     . classify_played_move self, before: GameState, move_uci: str, before_analysis: AnalysisResult, after_analysis: AnalysisResult | None
+     . summary self
+==== src/grandmaster_chess_studio/core/engine_service.py
+  var log
+  class EngineService
+     . __init__ self, config: EngineConfig | None=None
+     . stockfish_path self
+     . has_stockfish self
+     . _ensure_stockfish self
+     . active_engine_name self
+     . close self
+     . cancel self
+     . analyse self, state: GameState, depth: int | None=None, time_ms: int | None=None, nodes: int | None=None, multipv: int | None=None, on_progress: Callable[[AnalysisResult], None] | None=None
+     . _partial_result self, state: GameState, infos: list[UCIInfo], source: str, depth: int
+     . analyse_async self, state: GameState, depth: int | None=None, time_ms: int | None=None, nodes: int | None=None, multipv: int | None=None, on_done: Callable[[AnalysisResult], None] | None=None, on_progress: Callable[[AnalysisResult], None] | None=None
+     . best_move self, state: GameState, time_ms: int | None=None, depth: int | None=None
+     . quick_score self, state: GameState, depth: int=6, time_ms: int | None=None
+==== src/grandmaster_chess_studio/core/board_state.py
+  def perft board: chess.Board, depth: int
+  def perft_divide board: chess.Board, depth: int
+  class PerftResult
+     . nps self
+  class GameState
+     . __init__ self, fen: str | None=None, board: chess.Board | None=None
+     . from_fen cls, fen: str
+     . from_uci_list cls, uci_moves: Iterable[str], start_fen: str | None=None
+     . copy self
+     . fen self
+     . epd self
+     . turn self
+     . turn_color self
+     . fullmove_number self
+     . halfmove_clock self
+     . ply self
+     . move_stack self
+     . is_check self
+     . is_checkmate self
+     . is_stalemate self
+     . is_game_over self
+     . status self
+     . result self, resign_color: bool | None=None
+     . legal_moves self
+     . legal_move_infos self
+     . legal_uci self
+     . is_legal self, move: str | chess.Move
+     . parse_move self, move: str | chess.Move
+     . make_move self, move: str | chess.Move
+     . push self, move: str | chess.Move
+     . pop self
+     . san self, move: str | chess.Move
+     . uci_stack self
+     . san_stack self
+     . piece_map self
+     . piece_at self, square: str
+     . side_to_move self
+     . check_status self, move: str | chess.Move
+     . material_balance self
+     . attackers self, square: int, color: bool
+     . to_chess self
+     . __eq__ self, other: object
+     . __hash__ self
+     . __repr__ self
+     . to_dict self
+  def validate_perft depths: int | None=None
+==== src/grandmaster_chess_studio/data/database.py
+  var log
+  var SCHEMA_VERSION
+  var SCHEMA
+  class GameDatabase
+     . __init__ self, path: str | Path=':memory:'
+     . _init_schema self
+     . transaction self
+     . close self
+     . save_game self, pgn: str='', *, game: PGNGame | GameRecord | None=None, white: str='', black: str='', result: str='*', date: str='', event: str='', site: str='', round_: str='', eco: str='', opening: str='', moves: str='', source: str='user', accuracy_white: float | None=None, accuracy_black: float | None=None, time_control: str='', annotated: bool=False, tags: dict[str, str] | None=None
+     . save_pgn_text self, text: str, source: str='import'
+     . get_game self, game_id: int
+     . _row_to_game self, row: sqlite3.Row
+     . search_games self, query: str='', limit: int=100, offset: int=0, source: str | None=None, result: str | None=None, eco: str | None=None
+     . count_games self, source: str | None=None
+     . delete_game self, game_id: int
+     . update_game_accuracy self, game_id: int, white: float, black: float
+     . save_position self, fen: str, *, opening: str='', source_game: str='', tags: list[str] | None=None
+     . search_positions self, opening: str='', min_pieces: int=0, max_pieces: int=32, material: int | None=None, limit: int=100
+     . save_analysis self, fen: str, source: str, depth: int, best_move: str, score_cp: int | None, mate: int | None, lines: list[dict]
+     . get_analysis self, fen: str, max_age_s: float | None=None
+     . save_variation self, game_id: int | None, parent_id: int | None, ply: int, move_uci: str, move_san: str, comment: str='', is_main: bool=True
+     . save_annotation self, game_id: int | None, ply: int, comment: str, nags: list[str] | None=None
+     . annotations_for_game self, game_id: int
+     . upsert_opening self, eco: str, name: str, data: dict[str, Any]
+     . get_opening self, eco: str
+     . record_training self, mode: str, puzzle_id: str, correct: bool, time_ms: int, rating: int=0, details: dict[str, Any] | None=None
+     . training_history self, mode: str | None=None, limit: int=500
+     . training_stats self
+     . save_profile self, name: str, rating: int=1500, settings: dict | None=None
+     . get_profile self, name: str
+     . add_bookmark self, label: str, fen: str, moves: str='', game_id: int | None=None
+     . list_bookmarks self
+     . add_recent_position self, fen: str, label: str=''
+     . recent_positions self, limit: int=50
+     . set_setting self, key: str, value: Any
+     . get_setting self, key: str, default: Any=None
+     . aggregate_stats self
+     . create_repertoire self, name: str, side: str='white', description: str=''
+     . list_repertoires self, side: str | None=None
+     . get_repertoire self, repertoire_id: int
+     . delete_repertoire self, repertoire_id: int
+     . repertoire_moves self, repertoire_id: int
+     . add_repertoire_line self, repertoire_id: int, moves_uci: list[str], moves_san: list[str] | None=None, comment: str='', is_main: bool=True
+     . index_game_positions self, game_id: int, moves_uci: list[str], start_fen: str='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', opening: str=''
+     . search_by_position self, fen: str, exact: bool=True, limit: int=50
+     . search_by_move_sequence self, moves_uci: list[str], limit: int=50
+     . opening_statistics self, opening: str, side: str='white'
+==== src/grandmaster_chess_studio/data/puzzles.py
+  class Puzzle
+     . to_dict self
+  class PuzzleRepository
+     . __init__ self, puzzles: list[Puzzle] | None=None
+     . all self
+     . by_theme self, theme: str
+     . by_rating self, max_rating: int
+     . get self, puzzle_id: str
+     . themes self
+==== src/grandmaster_chess_studio/features/training.py
+  class TrainingSession
+     . expected_move self
+     . is_player_turn self
+     . to_dict self
+  class TrainingManager
+     . __init__ self, engine: EngineService | None=None, puzzle_repo: PuzzleRepository | None=None, opening_book: OpeningBook | None=None, database=None
+     . start_puzzle self, puzzle: Puzzle, mode: str='puzzle'
+     . start_opening_trainer self, opening_name: str, line: list[str] | None=None
+     . _san_to_uci self, moves_san: list[str]
+     . start_endgame_trainer self, fen: str, solution: list[str] | None=None, theme: str='Endgame'
+     . start_guess_best_move self, fen: str, best_moves: list[str] | None=None
+     . start_tactic_challenge self, puzzle: Puzzle | None=None
+     . start_time_challenge self, puzzle: Puzzle | None=None
+     . player_move self, move_uci: str
+     . hint self
+     . reveal_solution self
+     . current_state self
+     . current_fen self
+     . _record self
+==== src/grandmaster_chess_studio/features/ai_coach.py
+  class CoachMessage
+  class AICoach
+     . __init__ self, engine: EngineService | None=None, opening_book: OpeningBook | None=None, database=None, statistics: StatisticsEngine | None=None
+     . ask self, question: str, state: GameState | None=None, analysis: AnalysisResult | None=None, review: GameReview | None=None
+     . _help_text self
+     . _glossary_answer self, key: str
+     . _concept_answer self, query: str
+     . _opening_answer self, state: GameState | None
+     . _endgame_answer self, state: GameState | None, query: str
+     . _sacrifice_answer self, state: GameState | None, analysis: AnalysisResult | None, query: str
+     . _personal_coach self
+     . _study_plan_answer self
+     . _weakness_answer self, review: GameReview | None
+     . _exercise_answer self
+     . _position_answer self, state: GameState, analysis: AnalysisResult | None
+     . quick_topics self
+==== src/grandmaster_chess_studio/core/openings.py
+  class _BookNode
+     . to_info self
+  def _position_key board: chess.Board
+  class OpeningBook
+     . __init__ self
+     . _load_builtin self
+     . _load_extra self
+     . _build_indexes self
+     . lookup_board self, board: chess.Board
+     . lookup self, moves: Sequence[Any]
+     . info_for_state self, state: GameState
+     . lookup_fen self, fen: str
+     . _moves_to_board self, moves: Sequence[Any]
+     . suggest_board self, board: chess.Board, top: int=5
+     . suggest self, moves: Sequence[Any], top: int=5
+     . is_book_move self, board: chess.Board, move_uci: str
+     . all_openings self
+     . search self, query: str, limit: int=50
+     . __len__ self
+==== src/grandmaster_chess_studio/core/game_review.py
+  var log
+  def compute_game_review game_state_start: GameState, moves: list[str], engine: EngineService, opening_book: OpeningBook | None=None, depth: int=8, per_move_time_ms: int=250, progress: Callable[[int, int], None] | None=None
+  def _short_tactical_note state: GameState
+  def _mean values: list[float]
+  def _counts moves: list[MoveAnalysis]
+  def _phase_accuracy moves: list[MoveAnalysis]
+  def _summary review: GameReview
+==== src/grandmaster_chess_studio/features/personal_coach.py
+  var log
+  class WeaknessReport
+     . has_any self
+     . to_text self
+     . to_dict self
+  class PersonalizedExercise
+     . to_dict self
+  class ImprovementPlan
+     . to_text self
+  class PersonalCoach
+     . __init__ self, database: GameDatabase | None=None, engine: EngineService | None=None, opening_book: OpeningBook | None=None, player_name: str='Player'
+     . analyse_games self, games: list[Any] | None=None, depth: int=6, per_move_ms: int=100, max_games: int=30
+     . _analyse_game_moves self, start_fen: str, moves: list[str], depth: int, per_move_ms: int
+     . detect_weaknesses self, reviews: list[dict[str, Any]] | None=None, training_history: list[dict[str, Any]] | None=None
+     . generate_exercises self, reviews: list[dict[str, Any]] | None=None, limit: int=20
+     . build_plan self, weaknesses: WeaknessReport | None=None
+     . profile_text self
+==== src/grandmaster_chess_studio/features/advanced_training.py
+  class EvalGuessResult
+  class EvaluationTrainer
+     . __init__ self, engine: EngineService | None=None
+     . evaluate_task self, state: GameState, depth: int=10, time_ms: int=800
+     . score_guess self, analysis: AnalysisResult, guess_white_cp: int
+  class MistakeCorrectionItem
+     . to_dict self
+  class MistakeCorrectionTrainer
+     . __init__ self, engine: EngineService | None=None, personal_coach=None
+     . build_items_from_reviews self, reviews: list[dict[str, Any]], limit: int=20
+     . grade self, item: MistakeCorrectionItem, move_uci: str, state: GameState | None=None
+  class DrillSession
+  class PersonalizedDrillTrainer
+     . __init__ self, personal_coach=None
+     . start self, exercise
+     . expected self
+     . play self, move_uci: str
+     . current_state self
+     . reveal self
+  class TrainingScheduler
+     . __init__ self, database=None
+     . start self, mode: str, session: Any
+     . elapsed_s self
+     . summary self
+==== src/grandmaster_chess_studio/core/opening_prep.py
+  class RepertoireNode
+  class OpeningGap
+  class Repertoire
+     . __init__ self, name: str, side: str='white', description: str=''
+     . add_line self, moves_uci: list[str], moves_san: list[str] | None=None, comment: str=''
+     . lines self
+     . all_moves_at self, uci_prefix: list[str]
+     . contains self, uci_line: list[str]
+     . get_node self, uci_line: list[str]
+     . main_lines_for_side self
+  class OpeningPreparation
+     . __init__ self, book: OpeningBook | None=None, engine: EngineService | None=None, database=None
+     . create_repertoire self, name: str, side: str='white', description: str=''
+     . save_repertoire self, rep: Repertoire
+     . load_repertoire self, repertoire_id: int
+     . list_repertoires self
+     . add_opening_to_repertoire self, rep: Repertoire, opening_name: str
+     . expected_reply self, rep: Repertoire, state: GameState
+     . check_move self, rep: Repertoire, state: GameState, move_uci: str
+     . practice_positions self, rep: Repertoire
+     . compare_with_engine self, state: GameState, depth: int=8, time_ms: int=400
+     . find_opening_gaps self, moves_uci: list[str], side: str='white', depth: int=8, time_ms: int=250
+     . opening_strengths self, opening_name: str, side: str='white'
+     . weak_openings self, side: str='white', limit: int=5
+==== src/grandmaster_chess_studio/data/research.py
+  class PositionMatch
+     . to_dict self
+  def board_signature board: chess.Board
+  def position_distance board_a: chess.Board, board_b: chess.Board
+  def position_similarity board_a: chess.Board, board_b: chess.Board
+  def find_similar_positions database: GameDatabase, target_fen: str, limit: int=20, max_distance: int=16
+  def find_games_with_move_sequence database: GameDatabase, moves_uci: list[str], limit: int=50
+  def find_tactical_games database: GameDatabase, motif: str, limit: int=25
+  def search_games_advanced database: GameDatabase, *, player: str='', opponent: str='', opening: str='', eco: str='', result: str='', source: str | None=None, date_from: str='', date_to: str='', min_plies: int=0, max_plies: int=9999, limit: int=200, offset: int=0
+  def head_to_head database: GameDatabase, player_a: str, player_b: str
+  def material_signature fen: str
+==== src/grandmaster_chess_studio/core/endgame.py
+  class EndgameAssessment
+     . to_dict self
+  def _piece_counts board: chess.Board
+  def _material_key counts: dict[chess.PieceType, int]
+  def _pawn_files board: chess.Board, color: bool
+  def _is_isolated board: chess.Board, color: bool, sq: int
+  def _has_passed_pawn board: chess.Board, color: bool, sq: int
+  def _has_opposition board: chess.Board
+  def _is_wrong_bishop board: chess.Board
+  def _theoretical_position board: chess.Board
+  def assess_endgame state: GameState
+  def _few_pieces board: chess.Board, counts: dict
+  def _passed_pawns_of board: chess.Board, color: bool
+  def explain_position state: GameState
+  def endgame_key_ideas 
+==== src/grandmaster_chess_studio/core/engine_compare.py
+  var log
+  class EngineProvider
+     . best_move self, state: GameState, time_ms: int=500, depth: int=8
+  class InternalEngineProvider
+     . __init__ self, depth: int=6, time_ms: int=300
+     . best_move self, state: GameState, time_ms: int | None=None, depth: int | None=None
+     . close self
+  class StockfishProvider
+     . __init__ self, path: str | None=None, elo: int=0, depth: int=10, time_ms: int=500, name: str | None=None
+     . _ensure self
+     . available self
+     . best_move self, state: GameState, time_ms: int | None=None, depth: int | None=None
+     . close self
+  class ComparisonEntry
+  def compare_engines providers: list[EngineProvider], state: GameState, depth: int=10, time_ms: int=500
+  class TournamentGame
+  class TournamentResult
+  def _play_game white: EngineProvider, black: EngineProvider, start_fen: str=chess.STARTING_FEN, max_plies: int=120, depth: int=4, time_ms: int=120
+  def run_tournament providers: list[EngineProvider], rounds: int=1, start_fen: str=chess.STARTING_FEN, max_plies: int=120, depth: int=4, time_ms: int=120, progress: Callable[[int, int], None] | None=None
+  def compute_standings games: list[TournamentGame], names: list[str] | None=None

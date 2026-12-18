@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+from logging.handlers import RotatingFileHandler
 import os
 import sys
 from dataclasses import dataclass, field, asdict
@@ -138,7 +139,12 @@ def setup_logging(data_dir: Path) -> None:
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = log_dir / "studio.log"
     handlers: list[logging.Handler] = [
-        logging.FileHandler(log_file, encoding="utf-8", maxBytes=2_000_000, backupCount=3),
+        RotatingFileHandler(
+            log_file,
+            encoding="utf-8",
+            maxBytes=2_000_000,
+            backupCount=3,
+        ),
     ]
     if os.environ.get("GCS_CONSOLE_LOG", "1") == "1":
         handlers.append(logging.StreamHandler())

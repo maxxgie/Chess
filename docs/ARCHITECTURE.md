@@ -96,6 +96,24 @@ discovered via `locate_stockfish()` (explicit path, `STOCKFISH_PATH`, `PATH`,
 * **Advanced training** (`features/advanced_training.py`):
   `EvaluationTrainer` (position evaluation guesses), `MistakeCorrectionTrainer`,
   `PersonalizedDrillTrainer`, `TrainingScheduler`.
+* **Grandmaster training mode** (`core/grandmaster_mode.py`,
+  `ui/widgets/grandmaster_panel.py`): `GrandmasterTrainer` drives the
+  think-independently → commit → Grandmaster Thinking Report flow. Pure
+  builder functions (`build_position_assessment`, `build_critical_factors`,
+  `build_candidates`, `compare_candidate_moves`, `build_calculation_report`,
+  `analyse_mistake`, `build_thinking_report`) produce the report sections
+  (first notice, critical factors, candidate comparison, calculation,
+  mistake analysis, reveal, practical advice). Positions come from
+  `BUILTIN_GM_POSITIONS` or `positions_from_personal_games` (mistakes mined
+  from the local DB).
+* **Grandmaster personalities** (`core/personalities.py`):
+  `PersonalityProfile` (aggressive/positional/tactical/defensive/universal)
+  with style weights; `score_move_for_personality` / `choose_move_for_personality`
+  pick among the engine's MultiPV candidates; `PersonalityEngine` wraps an
+  `EngineService`; `analyse_game_vs_personality` produces post-game insight;
+  `AdaptiveOpponent` learns the player's strengths/weaknesses and recommends
+  a personality. `ui/workers.py::MoveReplyWorker` accepts a `personality` and
+  selects moves accordingly.
 
 ## Database schema
 

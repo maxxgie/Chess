@@ -227,6 +227,18 @@ class OpeningBook:
             return []
         return self.suggest_board(board, top)
 
+    def node_for_position(self, board: chess.Board) -> _BookNode | None:
+        return self._by_key.get(_position_key(board))
+
+    def find_by_name(self, name: str) -> OpeningInfo | None:
+        needle = name.strip().lower()
+        if not needle:
+            return None
+        for node in self._nodes:
+            if needle in node.name.lower() or needle == node.eco.lower():
+                return node.to_info()
+        return None
+
     def is_book_move(self, board: chess.Board, move_uci: str) -> bool:
         for _, uci, _ in self._prefix_index.get(_position_key(board), []):
             if uci == move_uci:

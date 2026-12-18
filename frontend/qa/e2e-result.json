@@ -1,0 +1,154 @@
+﻿url        http://127.0.0.1:8765
+http       200
+load       58487ms
+title      "Grandmaster Chess Studio"
+bodyChars  326
+patchright c:\Users\maxwe\.vscode\extensions\danielsanmedium.dscodegpt-3.24.91\standalone\
+browser    pinned Chromium  C:\Users\maxwe\AppData\Local\ms-playwright\chromium-1248\chrome-win64\chrome.exe
+text       ♞ Grandmaster Chess Studio PLAY · STUDY · MASTER Play Grandmaster Analysis Training Replay Openings Live G Grandmaster Engine Black · 2800 · Waiting 10:00 +5s 8 7 6 5 4 3 2 a 1 b c d e f g h P Player 
+script     {
+ "load": {
+  "squares": 64,
+  "pieces": 32,
+  "workspaceModes": [
+   "Play",
+   "Grandmaster",
+   "Analysis",
+   "Training",
+   "Replay",
+   "Openings"
+  ],
+  "connection": "Live"
+ },
+ "guidance": {
+  "legalDots": 2,
+  "arrows": 2,
+  "selected": 1
+ },
+ "clickMove": {
+  "e2": 0,
+  "e4": 1,
+  "status": "Black to move Move 1 · 1 plies"
+ },
+ "illegal": {
+  "e4": 1,
+  "e5": 0,
+  "ply": 1,
+  "errorToast": 0
+ },
+ "undoRedo": {
+  "undo": {
+   "e2": 1,
+   "e4": 0,
+   "ply": 0
+  },
+  "redo": {
+   "e4": 1,
+   "ply": 1
+  }
+ },
+ "drag": {
+  "d2": 0,
+  "d4": 1,
+  "status": "Black to move Move 1 · 1 plies"
+ },
+ "castling": {
+  "castleLegal": 1,
+  "kingG1": "K",
+  "rookF1": "R",
+  "e1": 0
+ },
+ "promotion": {
+  "picker": 4,
+  "a8": "N"
+ },
+ "enPassant": {
+  "epLegal": 1,
+  "e5": 0,
+  "d5": 0,
+  "d6": "P"
+ },
+ "checkmate": {
+  "overlay": "Black wins CHECKMATE — BLACK WINS New game Review",
+  "checkSquare": 1,
+  "status": "Checkmate — Black wins Move 3 · 4 plies"
+ },
+ "stalemate": {
+  "overlay": "Draw STALEMATE — DRAW New game Review",
+  "status": "Stalemate — draw Move 1 · 0 plies"
+ },
+ "resign": {
+  "overlay": "Black wins RESIGNATION New game Review",
+  "result": "0-1"
+ },
+ "draw": {
+  "offerOverlay": "Draw offered ACCEPT OR DECLINE THE DRAW OFFER. Accept ½ Decline",
+  "declinedOverlayGone": true,
+  "acceptedOverlay": "Draw DRAW AGREED New game Review",
+  "result": "1/2-1/2"
+ },
+ "clock": {
+  "initial": [
+   "3:00\n+2s",
+   "2:59\n+2s"
+  ],
+  "activeBefore": "white clock 2:59",
+  "activeTicked": "2:57 +2s",
+  "activeAfterMove": "black clock 3:01",
+  "engineDone": true,
+  "afterEngine": [
+   "3:01\n+2s",
+   "2:59\n+2s"
+  ]
+ },
+ "untimed": {
+  "clockPills": 0
+ },
+ "playAsBlack": {
+  "engineFirst": true,
+  "bottomSide": "black",
+  "status": "Black to move Move 1 · 1 plies"
+ },
+ "analysis": {
+  "header": "Evaluation | ENGINE ASSESSMENT | ×",
+  "evalScore": "+0.31",
+  "lines": 3,
+  "figures": 1
+ },
+ "coach": {
+  "answer": "Improve the activity of your pieces and look for a forcing continuation."
+ },
+ "openings": {
+  "rows": 43,
+  "filteredItalian": 8,
+  "studyHasPlans": true,
+  "studySnippet": "Opening explorer PLANS & STATISTICS × BROWSE OPENINGS 38 LINES All families Alekhine Benko Gambit Benoni Bird's Opening Bishop's Opening Caro-Kann Defence Catalan Dutch Defence C50 · Italian Game e4 e",
+  "afterLoad": "Black to move Move 1 · 1 plies"
+ },
+ "training": {
+  "hasPuzzle": true,
+  "status": "Puzzle · Mate in 1 (Scholar's) Move 1 · 0 plies",
+  "snippet": "Training TACTICS & DRILLS × TACTICS LIBRARY 16 POSITIONS Puzzles load onto the real board. Find the forcing continuation, then reveal the solution if you need a nudge. Mate in 1 (Scholar's) White to m"
+ },
+ "replayApi": {
+  "moves": 5,
+  "finalFen": "ok"
+ },
+ "review": {
+  "plies": 7,
+  "status": "Checkmate — White wins Move 4 · 7 plies"
+ },
+ "settings": {
+  "coordsOn": 8,
+  "coordsOff": 0,
+  "coordsRestored": 8,
+  "swatches": 4,
+  "boardColorAfterSwap": "rgb(118, 150, 86)",
+  "clockStyle": "digital"
+ },
+ "consoleErrors": []
+}
+
+console errors/warnings (0):
+
+requests failed (0):

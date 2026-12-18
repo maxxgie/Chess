@@ -63,6 +63,17 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
                                             player_name=self.config.player_name)
         self.drill_trainer = PersonalizedDrillTrainer(self.personal_coach)
 
+        # Grandmaster training + personalities
+        from ..core.grandmaster_mode import GrandmasterTrainer
+        from ..core.personalities import UNIVERSAL, AdaptiveOpponent
+
+        self.gm_trainer = GrandmasterTrainer(self.engine, self.opening_book, self.database)
+        self.personality = UNIVERSAL
+        self.personality_key = "universal"
+        self.adaptive_opponent = AdaptiveOpponent(self.database, self.config.player_name)
+        self._gm_active = False
+        self._gm_committed = False
+
         # State
         self.mode = "analysis"  # "play" | "analysis" | "replay" | "training"
         self.engine_playing = False
@@ -150,6 +161,20 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
         self.repertoire_widget.startPractice.connect(self.on_start_repertoire_practice)
         self.personal_coach_widget.exerciseSelected.connect(self.on_start_personal_exercise)
         self.intel_tabs.currentChanged.connect(self._on_intel_tab_changed)
+
+        # Grandmaster training mode + personalities
+        gm_widget = getattr(self, "grandmaster_widget", None)
+        if gm_widget is not None:
+            gm_widget.positionRequested.connect(self._enter_gm_position)
+            gm_widget.nextRequested.connect(self.on_gm_next_position)
+            gm_widget.resetRequested.connect(self.on_gm_reset_position)
+            gm_widget.adaptiveRequested.connect(self.on_choose_adaptive_personality)
+        gm_action = getattr(self, "gm_action", None)
+        if gm_action is not None:
+            gm_action.triggered.connect(self.on_grandmaster_mode)
+        adaptive_action = getattr(self, "adaptive_action", None)
+        if adaptive_action is not None:
+            adaptive_action.triggered.connect(self.on_choose_adaptive_personality)
 
         self.game_manager.add_listener(self._on_game_event)
         self._clock_timer.start()
@@ -263,7 +288,32 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
         self.engine_status_label.setText(f"Engine: {name}{suffix}")
 
     def _state(self) -> GameState:
+        """Current position the board/UI should show.
+
+        In play mode the authoritative state is the GameManager session; the
+        replay engine is only a viewing timeline and is synced from the session
+        on every move. In analysis/replay/training modes the replay engine (or
+        the training board) is authoritative.
+        """
+        if self.mode == "play":
+            return self.game_manager.session.state
+        if self.mode == "training":
+            if getattr(self, "_gm_active", False):
+                return self.gm_trainer.state()
+            if getattr(self, "_repertoire_active", False):
+                return getattr(self, "_rp_state", self.replay.current_state)
+            if getattr(self, "_drill_active", False):
+                return self.drill_trainer.current_state()
+            return self.replay.current_state
         return self.replay.current_state
+
+    def _sync_play_replay(self) -> None:
+        """Mirror the play-mode game into the replay engine (timeline view)."""
+        session = self.game_manager.session
+        self.replay = ReplayEngine(VariationTree(), self.engine, self.opening_book)
+        if session.pgn_moves:
+            self.replay.load_moves(list(session.pgn_moves))
+            self.replay.jump_to_end()
 
     def _emit_sound(self, event: str) -> None:
         self.audio.play(event)
@@ -359,12 +409,16 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
         minutes = self.config.clock_minutes if clock_minutes is None else clock_minutes
         increment = self.config.clock_increment if increment_seconds is None else increment_seconds
         session = self.game_manager.new_game(
-            white=self.config.player_name, black="Grandmaster Engine",
+            white=self.config.player_name, black=self.personality.name,
             clock_minutes=minutes, increment_seconds=increment, enable_clock=minutes > 0,
         )
+        session.tags = {"OpponentPersonality": self.personality.key}
+        session.tags["TimePerMoveMs"] = str(self.config.engine.time_ms)
         self.engine_playing = True
         self.engine_side = chess.BLACK
         self.human_color = chess.WHITE
+        self._gm_active = False
+        self._gm_committed = False
         self.replay = ReplayEngine(VariationTree(), self.engine, self.opening_book)
         self._last_review = None
         self._last_game_id = None
@@ -373,12 +427,21 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
         self._update_clock_display()
         self._refresh_board()
         self._clear_analysis_panel()
-        self.move_panel.header.setText("Play mode — your move is White; engine replies as Black.")
+        self.move_panel.header.setText(
+            f"Play mode — you are White vs the {self.personality.name}."
+        )
         self.audio.play("start")
-        self._set_status("New game started. You are White. Make a move to begin.")
+        self._set_status(
+            f"New game vs {self.personality.name} ({self.personality.style_tag} style). "
+            "You are White. Make a move to begin."
+        )
         self.review_panel.set_review(None)
         self.coach_panel.clear()
-        self.coach_panel.add_message("coach", "New game started. Play your moves and I'll review them when you're ready. Press H for a hint.")
+        self.coach_panel.add_message(
+            "coach",
+            f"New game vs the {self.personality.name}. Style: {self.personality.description} "
+            "Play your moves and I'll review them when you're ready. Press H for a hint.",
+        )
         self._clock_timer.start()
         if self.config.auto_analysis:
             self.on_analyze()
@@ -427,6 +490,9 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
 
     def on_board_move(self, uci: str) -> None:
         if self.mode == "training" or self._training_active:
+            if getattr(self, "_gm_active", False):
+                self._on_gm_board_move(uci)
+                return
             if getattr(self, "_repertoire_active", False):
                 self._on_repertoire_move(uci)
                 return
@@ -482,6 +548,7 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
         san = self.game_manager.session.san_moves[-1]
         self._last_move_uci = uci
         self._emit_move_sound(state_before, uci, new_state)
+        self._sync_play_replay()
         self._refresh_board(last_move_uci=uci)
         self._update_move_list()
         self._update_clock_display()
@@ -551,8 +618,11 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
         elo = self.config.engine.elo_limit
         depth = min(profile_depth, 8) if elo and elo <= 1600 else profile_depth
         time_ms = min(profile_time, 500) if elo and elo <= 1600 else profile_time
-        self._set_status("Engine is thinking…")
-        self._reply_worker = MoveReplyWorker(self.engine, state, depth=depth, time_ms=time_ms, parent=self)
+        self._set_status(f"{self.personality.name} is thinking…")
+        self._reply_worker = MoveReplyWorker(
+            self.engine, state, depth=depth, time_ms=time_ms, parent=self,
+            personality=self.personality,
+        )
         self._reply_worker.moveReady.connect(self._on_engine_reply)
         self._reply_worker.failed.connect(lambda msg: self._set_status(f"Engine error: {msg}"))
         self._reply_worker.start()
@@ -569,13 +639,14 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
             return
         san = self.game_manager.session.san_moves[-1]
         self._emit_move_sound(state_before, uci, new_state)
+        self._sync_play_replay()
         self._refresh_board(last_move_uci=uci)
         self._update_move_list()
         self._update_clock_display()
         if self.game_manager.is_over():
             self._handle_game_over()
             return
-        self._set_status(f"Engine played {san}. Your move.")
+        self._set_status(f"{self.personality.name} played {san}. Your move.")
         if self.config.auto_analysis:
             self.on_analyze()
 
@@ -594,7 +665,142 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
             "Press Review Game to see accuracy and key moments.",
         )
         self._save_current_game(result=result)
+        self._personality_postgame(result)
         self._refresh_statistics()
+
+    def _personality_postgame(self, result: str) -> None:
+        """Explain the game result in terms of the opponent's personality."""
+        from ..core.personalities import analyse_game_vs_personality
+
+        color = "white" if self.human_color == chess.WHITE else "black"
+        insight = analyse_game_vs_personality(
+            self.personality, color, result, self._last_review
+        )
+        self.coach_panel.add_message("coach", insight.to_text())
+        self._last_personality_insight = insight
+
+    def on_select_personality(self, key: str) -> None:
+        """Choose the opponent personality (affects style, not just strength)."""
+        from ..core.personalities import get_personality
+
+        self.personality = get_personality(key)
+        self.personality_key = self.personality.key
+        self.config.player_name = self.config.player_name  # keep
+        self._set_status(
+            f"Opponent personality: {self.personality.name} — {self.personality.description}"
+        )
+        # Update the play-mode player label when a game is active
+        if self.mode == "play" and self.game_manager.session.black == "Grandmaster Engine":
+            self.game_manager.session.black = self.personality.name
+            self._update_player_labels(self.game_manager.session.white,
+                                       self.game_manager.session.black)
+        if hasattr(self, "personality_combo"):
+            idx = self.personality_combo.findData(key)
+            if idx >= 0 and self.personality_combo.currentIndex() != idx:
+                self.personality_combo.blockSignals(True)
+                self.personality_combo.setCurrentIndex(idx)
+                self.personality_combo.blockSignals(False)
+
+    def on_choose_adaptive_personality(self) -> None:
+        self.adaptive_opponent.learn()
+        profile = self.adaptive_opponent.recommend_personality()
+        self.on_select_personality(profile.key)
+        self.coach_panel.add_message("coach", self.adaptive_opponent.explain())
+
+    # ------------------------------------------------ Grandmaster training mode
+    def on_grandmaster_mode(self) -> None:
+        """Enter the 'Think Like a Grandmaster' training mode."""
+        self._gm_active = True
+        self._gm_committed = False
+        self.mode = "training"
+        self.engine_playing = False
+        self._repertoire_active = False
+        self._drill_active = False
+        self._training_active = False
+        self._stop_replay_timer()
+        training_widget = getattr(self, "grandmaster_widget", None)
+        if training_widget is not None:
+            training_widget.start_session()
+        self.bottom_dock.show()
+        if training_widget is not None:
+            self.bottom_tabs.setCurrentWidget(training_widget)
+        self._set_status(
+            "Think Like a Grandmaster: study the position, then commit to your move."
+        )
+
+    def _on_gm_board_move(self, uci: str) -> None:
+        """Called when the player commits a move in Grandmaster mode."""
+        if self._gm_committed:
+            self._set_status("You already committed — press Next Position for another challenge.")
+            return
+        if not self.gm_trainer.state().is_legal(uci):
+            self._emit_sound("illegal")
+            return
+        try:
+            report = self.gm_trainer.commit_move(uci)
+        except ValueError as exc:
+            self._set_status(str(exc))
+            return
+        self._gm_committed = True
+        self._emit_sound("move")
+        if report is None:
+            self._set_status("Could not analyse the position — try again after analysis.")
+            return
+        state = self.gm_trainer.state().make_move(uci)
+        self.center_panel.set_state(state)
+        widget = getattr(self, "grandmaster_widget", None)
+        if widget is not None:
+            widget.show_report(report)
+        self.coach_panel.add_message("coach", report.assessment.summary)
+        self.coach_panel.add_message("coach", "Your idea: " + report.your_idea)
+        if report.stronger_idea:
+            self.coach_panel.add_message("coach", "Stronger idea: " + report.stronger_idea)
+        self.coach_panel.add_message("coach", "Grandmaster approach: " + report.gm_approach)
+        self._set_status(
+            f"{report.committed_san} — {report.classification.value} "
+            f"(loss {report.cp_loss} cp). See the Grandmaster Thinking Report."
+        )
+
+    def on_gm_next_position(self) -> None:
+        self._gm_committed = False
+        widget = getattr(self, "grandmaster_widget", None)
+        if widget is not None:
+            widget.next_position()
+
+    def on_gm_reset_position(self) -> None:
+        self._gm_committed = False
+        widget = getattr(self, "grandmaster_widget", None)
+        if widget is not None:
+            widget.reset_position()
+
+    def _enter_gm_position(self, position) -> None:
+        """Load a GM training position onto the board (thinking phase)."""
+        self.gm_trainer.start_position(position)
+        state = self.gm_trainer.state()
+        self.replay = ReplayEngine(VariationTree(state.fen), self.engine, self.opening_book)
+        self.center_panel.set_state(state)
+        self.center_panel.set_last_move(None)
+        self.board.set_allowed_color(state.turn_color)
+        self._clear_analysis_panel()
+        piece_edge = "White" if state.turn_color == chess.WHITE else "Black"
+        self._set_status(
+            f"{position.theme} — {piece_edge} to move. Think independently, then play your move."
+        )
+        # Pre-compute the reference analysis in the background so the player can
+        # think without interruption (does not change the board).
+        if self.engine is not None:
+            try:
+                if self.engine.has_stockfish():
+                    ref_depth = min(self.config.engine.depth, 12)
+                    ref_time = min(self.config.engine.time_ms, 1500)
+                else:
+                    # The built-in Python search is much slower: keep the waiting
+                    # time short so entering a GM position stays responsive.
+                    ref_depth = min(self.config.engine.depth, 4)
+                    ref_time = min(self.config.engine.time_ms, 250)
+                self.gm_trainer.prepare_analysis(depth=ref_depth, time_ms=ref_time, multipv=4)
+            except Exception:
+                pass
 
     def _save_current_game(self, result: str | None = None) -> int | None:
         session = self.game_manager.session
@@ -618,7 +824,10 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
         from ..data.pgn import build_pgn_from_moves
 
         pgn = build_pgn_from_moves(session.san_moves, headers)
-        tags = {"TimePerMoveMs": str(int(sum(session.move_times_ms) / max(1, len(session.move_times_ms))))}
+        tags = {
+            "TimePerMoveMs": str(int(sum(session.move_times_ms) / max(1, len(session.move_times_ms)))),
+            "OpponentPersonality": self.personality.key,
+        }
         game_id = self.database.save_game(
             pgn=pgn, white=session.white, black=session.black, result=result,
             date=headers["Date"], event=headers["Event"], site=headers["Site"], round_="-",
@@ -1422,7 +1631,7 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
         session = self.game_manager.session
         if session.clock is None or not session.clock.running:
             return
-        remaining = self.game_manager.tick_clock()
+        self.game_manager.tick_clock()
         self._update_clock_display()
         if self.game_manager.is_over():
             self._handle_game_over()
@@ -1511,6 +1720,15 @@ class MainWindow(MainWindowUI, QtWidgets.QMainWindow):
                 if worker is not None and worker.isRunning():
                     worker.quit()
                     worker.wait(400)
+            # Signal the internal search / UCI engine to stop so any worker
+            # thread finishes quickly instead of lingering after close.
+            try:
+                self.engine.cancel()
+            except Exception:
+                pass
+            for worker in (self._analysis_worker, self._reply_worker, self._review_worker, self._import_worker):
+                if worker is not None and worker.isRunning():
+                    worker.wait(1500)
             self.engine.close()
             self.database.close()
         except Exception:

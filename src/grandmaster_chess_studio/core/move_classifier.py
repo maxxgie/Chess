@@ -205,6 +205,14 @@ def _default_comment(
     after_cp: int | None,
 ) -> str:
     best = f" The strongest line was {best_uci}." if best_uci else ""
+    # Mate-scale losses (MATE_VALUE ~ 100000 cp) read as nonsense in prose —
+    # describe them as a forced-mate swing instead of a centipawn count.
+    if loss >= 10000:
+        loss_phrase = "allowing a forced mate"
+    elif loss >= 1000:
+        loss_phrase = "throwing away a decisive advantage"
+    else:
+        loss_phrase = f"costing about {loss} centipawns"
     if classification == MoveClassification.BRILLIANT:
         return "Brilliant move — a sound tactical sacrifice or deep idea." + best
     if classification == MoveClassification.BEST:
@@ -218,11 +226,11 @@ def _default_comment(
     if classification == MoveClassification.BOOK:
         return "Book move — a standard, well-tested opening continuation."
     if classification == MoveClassification.INACCURACY:
-        return f"Inaccuracy — loses about {loss} centipawns of evaluation." + best
+        return (f"Inaccuracy — loses about {loss} centipawns of evaluation." if loss < 1000 else f"Inaccuracy — {loss_phrase}.") + best
     if classification == MoveClassification.MISTAKE:
-        return f"Mistake — the position worsened by about {loss} centipawns." + best
+        return (f"Mistake — the position worsened by about {loss} centipawns." if loss < 1000 else f"Mistake — {loss_phrase}.") + best
     if classification == MoveClassification.BLUNDER:
-        return f"Blunder — a serious error costing about {loss} centipawns." + best
+        return f"Blunder — a serious error {loss_phrase}." + best
     if classification == MoveClassification.MISSED_WIN:
         return "Missed win — a winning advantage slipped away." + best
     if classification == MoveClassification.MISSED_MATE:

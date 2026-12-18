@@ -1,4 +1,5 @@
 """Advanced training modes: evaluation guess, mistake correction, drills."""
+
 from __future__ import annotations
 
 import time
@@ -29,11 +30,14 @@ class EvaluationTrainer:
     def __init__(self, engine: EngineService | None = None) -> None:
         self.engine = engine or EngineService()
 
-    def evaluate_task(self, state: GameState, depth: int = 10,
-                      time_ms: int = 800) -> AnalysisResult:
+    def evaluate_task(
+        self, state: GameState, depth: int = 10, time_ms: int = 800
+    ) -> AnalysisResult:
         return self.engine.analyse(state, depth=depth, time_ms=time_ms, multipv=1)
 
-    def score_guess(self, analysis: AnalysisResult, guess_white_cp: int) -> EvalGuessResult:
+    def score_guess(
+        self, analysis: AnalysisResult, guess_white_cp: int
+    ) -> EvalGuessResult:
         line = analysis.best_line
         true_cp = 0
         if line is not None:
@@ -42,7 +46,6 @@ class EvaluationTrainer:
             else:
                 true_cp = line.score_cp or 0
         error = abs(true_cp - guess_white_cp)
-        # Score: within 25cp = 100, within 100 = 80, within 200 = 60, within 400 = 30
         if error <= 25:
             score = 100.0
         elif error <= 100:
@@ -60,10 +63,15 @@ class EvaluationTrainer:
         elif error <= 200:
             feedback = "Reasonable — keep improving by counting material and activity."
         else:
-            feedback = "Off target — re-evaluate material, king safety and piece activity."
+            feedback = (
+                "Off target — re-evaluate material, king safety and piece activity."
+            )
         return EvalGuessResult(
-            true_white_cp=true_cp, guess_white_cp=guess_white_cp, error_cp=error,
-            score=round(score, 1), feedback=feedback,
+            true_white_cp=true_cp,
+            guess_white_cp=guess_white_cp,
+            error_cp=error,
+            score=round(score, 1),
+            feedback=feedback,
             engine_best_move=line.best_move if line else "",
         )
 
@@ -72,7 +80,7 @@ class EvaluationTrainer:
 class MistakeCorrectionItem:
     id: str
     fen: str
-    player_color: str  # "white" | "black"
+    player_color: str
     played_move: str
     played_san: str
     best_move: str
@@ -85,24 +93,33 @@ class MistakeCorrectionItem:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "id": self.id, "fen": self.fen, "player_color": self.player_color,
-            "played_move": self.played_move, "played_san": self.played_san,
-            "best_move": self.best_move, "best_san": self.best_san,
-            "cp_loss": self.cp_loss, "classification": self.classification,
-            "explanation": self.explanation, "game_id": self.game_id, "ply": self.ply,
+            "id": self.id,
+            "fen": self.fen,
+            "player_color": self.player_color,
+            "played_move": self.played_move,
+            "played_san": self.played_san,
+            "best_move": self.best_move,
+            "best_san": self.best_san,
+            "cp_loss": self.cp_loss,
+            "classification": self.classification,
+            "explanation": self.explanation,
+            "game_id": self.game_id,
+            "ply": self.ply,
         }
 
 
 class MistakeCorrectionTrainer:
     """Replays the player's own mistakes and asks for the better move."""
 
-    def __init__(self, engine: EngineService | None = None,
-                 personal_coach=None) -> None:
+    def __init__(
+        self, engine: EngineService | None = None, personal_coach=None
+    ) -> None:
         self.engine = engine
         self.coach = personal_coach
 
-    def build_items_from_reviews(self, reviews: list[dict[str, Any]],
-                                 limit: int = 20) -> list[MistakeCorrectionItem]:
+    def build_items_from_reviews(
+        self, reviews: list[dict[str, Any]], limit: int = 20
+    ) -> list[MistakeCorrectionItem]:
         from ..models import MoveClassification
 
         items: list[MistakeCorrectionItem] = []
@@ -112,43 +129,50 @@ class MistakeCorrectionTrainer:
             for move_info in entry.get("moves", []):
                 ma = move_info["analysis"]
                 if ma.classification not in (
-                    MoveClassification.BLUNDER, MoveClassification.MISTAKE,
-                    MoveClassification.INACCURACY, MoveClassification.MISSED_WIN,
+                    MoveClassification.BLUNDER,
+                    MoveClassification.MISTAKE,
+                    MoveClassification.INACCURACY,
+                    MoveClassification.MISSED_WIN,
                     MoveClassification.MISSED_MATE,
                 ):
                     continue
                 state_before: GameState = move_info["state_before"]
                 if not ma.best_move_uci:
                     continue
-                items.append(MistakeCorrectionItem(
-                    id=f"mc-{game_id}-{ma.ply}",
-                    fen=state_before.fen,
-                    player_color=state_before.turn,
-                    played_move=ma.move_uci,
-                    played_san=ma.move_san,
-                    best_move=ma.best_move_uci,
-                    best_san=ma.best_move_san,
-                    cp_loss=ma.cp_loss,
-                    classification=ma.classification.value,
-                    explanation=(
-                        f"You played {ma.move_san} ({ma.classification.value}, -{ma.cp_loss} cp). "
-                        f"Better was {ma.best_move_san}. {ma.comment}"
-                    ),
-                    game_id=game_id, ply=ma.ply,
-                ))
+                items.append(
+                    MistakeCorrectionItem(
+                        id=f"mc-{game_id}-{ma.ply}",
+                        fen=state_before.fen,
+                        player_color=state_before.turn,
+                        played_move=ma.move_uci,
+                        played_san=ma.move_san,
+                        best_move=ma.best_move_uci,
+                        best_san=ma.best_move_san,
+                        cp_loss=ma.cp_loss,
+                        classification=ma.classification.value,
+                        explanation=(
+                            f"You played {ma.move_san} ({ma.classification.value}, -{ma.cp_loss} cp). "
+                            f"Better was {ma.best_move_san}. {ma.comment}"
+                        ),
+                        game_id=game_id,
+                        ply=ma.ply,
+                    )
+                )
                 if len(items) >= limit:
                     return items
         return items
 
-    def grade(self, item: MistakeCorrectionItem, move_uci: str,
-              state: GameState | None = None) -> dict[str, Any]:
+    def grade(
+        self, item: MistakeCorrectionItem, move_uci: str, state: GameState | None = None
+    ) -> dict[str, Any]:
         correct = move_uci == item.best_move
         return {
             "correct": correct,
             "played": move_uci,
             "best": item.best_move,
             "feedback": (
-                "Correct! You found the improvement." if correct
+                "Correct! You found the improvement."
+                if correct
                 else f"Not quite — {item.best_san} was the best move."
             ),
         }
@@ -183,9 +207,12 @@ class PersonalizedDrillTrainer:
 
     def start(self, exercise) -> DrillSession:
         self.session = DrillSession(
-            exercise_id=exercise.id, fen=exercise.fen,
-            solution=list(exercise.solution_moves), theme=exercise.theme,
-            description=exercise.description, rating=exercise.rating,
+            exercise_id=exercise.id,
+            fen=exercise.fen,
+            solution=list(exercise.solution_moves),
+            theme=exercise.theme,
+            description=exercise.description,
+            rating=exercise.rating,
             source=getattr(exercise, "source", "theme"),
             game_id=getattr(exercise, "game_id", None),
         )
@@ -212,10 +239,9 @@ class PersonalizedDrillTrainer:
         expected = self.expected()
         if expected and move_uci != expected:
             session.mistakes += 1
-            return {"ok": False, "message": f"Not the best move. Try again or reveal."}
+            return {"ok": False, "message": "Not the best move. Try again or reveal."}
         self._board.push(parsed)
         session.index += 1
-        # Auto-play opponent reply if next solution move is for the opponent.
         if session.index < len(session.solution) and session.index % 2 == 1:
             reply_uci = session.solution[session.index]
             try:
@@ -228,8 +254,14 @@ class PersonalizedDrillTrainer:
         if session.index >= len(session.solution):
             session.completed = True
             session.correct = session.mistakes == 0
-            return {"ok": True, "completed": True, "correct": session.correct,
-                    "message": "Drill complete!" if session.correct else "Completed with mistakes — try again."}
+            return {
+                "ok": True,
+                "completed": True,
+                "correct": session.correct,
+                "message": "Drill complete!"
+                if session.correct
+                else "Completed with mistakes — try again.",
+            }
         return {"ok": True, "completed": False, "message": "Correct! Keep going."}
 
     def current_state(self) -> GameState:

@@ -1,0 +1,126 @@
+INFO:     Started server process [12864]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8765 (Press CTRL+C to quit)
+INFO:     127.0.0.1:53919 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:51066 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:61669 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:63466 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:61763 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:56191 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:61214 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:62017 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:53146 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:63046 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:52189 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+Exception in callback _ProactorBasePipeTransport._call_connection_lost()
+handle: <Handle _ProactorBasePipeTransport._call_connection_lost()>
+Traceback (most recent call last):
+  File "C:\Users\maxwe\AppData\Local\Programs\Python\Python313\Lib\asyncio\events.py", line 89, in _run
+    self._context.run(self._callback, *self._args)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maxwe\AppData\Local\Programs\Python\Python313\Lib\asyncio\proactor_events.py", line 167, in _call_connection_lost
+    self._sock.shutdown(socket.SHUT_RDWR)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host
+INFO:     127.0.0.1:58493 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:59496 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:49626 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:59223 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:60347 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:54029 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:50275 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:53027 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+Exception in callback _ProactorBasePipeTransport._call_connection_lost()
+handle: <Handle _ProactorBasePipeTransport._call_connection_lost()>
+Traceback (most recent call last):
+  File "C:\Users\maxwe\AppData\Local\Programs\Python\Python313\Lib\asyncio\events.py", line 89, in _run
+    self._context.run(self._callback, *self._args)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maxwe\AppData\Local\Programs\Python\Python313\Lib\asyncio\proactor_events.py", line 167, in _call_connection_lost
+    self._sock.shutdown(socket.SHUT_RDWR)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host
+INFO:     127.0.0.1:61393 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:62916 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:59894 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:63360 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:53238 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:49980 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:58688 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:58322 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:63126 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:60673 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:58816 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:49290 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:49305 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:56593 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:49476 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:53442 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:63238 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:53692 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:62281 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:57857 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:63877 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:57965 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:50061 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:57009 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:50549 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:64994 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:55556 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:50061 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:53649 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:51933 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:61263 - "WebSocket /api/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:51196 - "WebSocket /api/ws" [accepted]
+INFO:     connection open

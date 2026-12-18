@@ -143,11 +143,14 @@ def compute_game_review(
     review.accuracy_black = (
         _mean([m.accuracy for m in black_analyses]) if black_analyses else 0.0
     )
+    # ACPL is a human-readable average; mate-scale losses (~100000 cp) would
+    # dominate it, so cap individual losses at a decisive 1000 cp.
+    acpl_cap = 1000
     review.avg_cp_loss_white = (
-        _mean([m.cp_loss for m in white_analyses]) if white_analyses else 0.0
+        _mean([min(m.cp_loss, acpl_cap) for m in white_analyses]) if white_analyses else 0.0
     )
     review.avg_cp_loss_black = (
-        _mean([m.cp_loss for m in black_analyses]) if black_analyses else 0.0
+        _mean([min(m.cp_loss, acpl_cap) for m in black_analyses]) if black_analyses else 0.0
     )
     review.moves = move_analyses
     review.eval_graph = eval_graph
