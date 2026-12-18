@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChessColors } from "@/types";
 import { ChessPiece } from "@/components/ChessPiece";
+import { uiLog } from "@/useGameLog";
 
 const FILES = "abcdefgh";
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -150,15 +151,17 @@ export function Board({
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("text/plain", square);
     }
+    uiLog.drag_start(square, symbol);
     setDrag({ symbol, x: e.clientX, y: e.clientY, offsetX: 0, offsetY: 0, squareSize: rect ? rect.width / 8 : 64, origin: square });
     onPieceDragStart?.(symbol);
     if (selectedSquare !== square) onSquareSelect(square);
   }, [interactionDisabled, promotion, selectedSquare, onSquareSelect, onPieceDragStart]);
 
   const handleDragEnd = useCallback(() => {
+    uiLog.drag_end(drag?.origin ?? "", drag?.symbol ?? "");
     setDrag(null);
     onPieceDragEnd?.();
-  }, [onPieceDragEnd]);
+  }, [onPieceDragEnd, drag]);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -172,6 +175,7 @@ export function Board({
     onPieceDragEnd?.();
     if (from && from !== target) {
       suppressClickRef.current = true;
+      uiLog.square_drop(from, target, "");
       onSquareDrop(from, target);
       window.setTimeout(() => { suppressClickRef.current = false; }, 60);
     }
@@ -212,6 +216,7 @@ export function Board({
       setDrag(null);
       if (target && target !== current.square) {
         suppressClickRef.current = true;
+        uiLog.square_drop(current.square, target, "");
         onSquareDrop(current.square, target);
         window.setTimeout(() => { suppressClickRef.current = false; }, 60);
       }
@@ -222,8 +227,9 @@ export function Board({
 
   const handleClick = useCallback((square: string) => {
     if (interactionDisabled || promotion || suppressClickRef.current) return;
+    uiLog.square_click(square, selectedSquare === square);
     onSquareSelect(square);
-  }, [interactionDisabled, promotion, onSquareSelect]);
+  }, [interactionDisabled, promotion, onSquareSelect, selectedSquare]);
 
   // Commit animation: FLIP from the previous square to the new square. The
   // moving piece remains the same size and quickly settles in its new square.

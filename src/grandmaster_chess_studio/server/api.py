@@ -40,6 +40,16 @@ services: dict[str, Any] = {}
 # while the engine is still searching (asyncio only keeps weak references).
 _background_tasks: set[asyncio.Task[Any]] = set()
 
+# Engine analysis tracking for deduplication and cancellation
+_analysis_lock = asyncio.Lock()
+_ongoing_analyses: dict[str, asyncio.Task[Any]] = {}
+_engine_health: dict[str, Any] = {
+    "stockfish_restarts": 0,
+    "last_restart": None,
+    "consecutive_failures": 0,
+    "last_analysis_time": None,
+}
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -82,7 +92,102 @@ async def lifespan(app: FastAPI):
         log.info("Chess services shut down")
 
 
+# ---------------------------------------------------------------------------
+# Engine analysis tracking and deduplication
+# ---------------------------------------------------------------------------
+
+def _make_analysis_key(fen: str, depth: int | None, time_ms: int | None, nodes: int | None, multipv: int) -> str:
+    """Create a unique key for an analysis request."""
+    return f"{fen}|d={depth or 'auto'}|t={time_ms or 'auto'}|n={nodes or 'auto'}|mpv={multipv}"
+
+
+async def _run_analysis_with_tracking(
+    key: str,
+    engine: EngineService,
+    state: GameState,
+    depth: int | None,
+    time_ms: int | None,
+    nodes: int | None,
+    multipv: int,
+) -> AnalysisResult:
+    """Run analysis with deduplication and cancellation tracking."""
+    async with _analysis_lock:
+        # Cancel any existing analysis for the same key
+        existing = _ongoing_analyses.get(key)
+        if existing and not existing.done():
+            existing.cancel()
+            try:
+                await asyncio.wait_for(existing, timeout=2.0)
+            except (asyncio.CancelledError, asyncio.TimeoutError):
+                pass
+            log.info("Cancelled duplicate analysis for key: %s", key)
+
+        # Create new analysis task
+        async def _worker() -> AnalysisResult:
+            return await asyncio.to_thread(
+                engine.analyse, state, depth, time_ms, nodes, multipv
+            )
+
+        task = asyncio.create_task(_worker())
+        _ongoing_analyses[key] = task
+        _background_tasks.add(task)
+        task.add_done_callback(_background_tasks.discard)
+
+    try:
+        result = await asyncio.wait_for(task, timeout=(time_ms / 1000.0 + 30.0) if time_ms else 120.0)
+        _engine_health["consecutive_failures"] = 0
+        _engine_health["last_analysis_time"] = datetime.now(timezone.utc).isoformat()
+        return result
+    except asyncio.CancelledError:
+        log.info("Analysis cancelled for key: %s", key)
+        raise
+    except asyncio.TimeoutError:
+        log.warning("Analysis timed out for key: %s", key)
+        _engine_health["consecutive_failures"] += 1
+        # Trigger engine restart if too many failures
+        if _engine_health["consecutive_failures"] >= 3:
+            await _restart_stockfish()
+        raise
+    except Exception as exc:
+        log.exception("Analysis failed for key: %s", key)
+        _engine_health["consecutive_failures"] += 1
+        if _engine_health["consecutive_failures"] >= 3:
+            await _restart_stockfish()
+        raise
+    finally:
+        async with _analysis_lock:
+            _ongoing_analyses.pop(key, None)
+
+
+async def _restart_stockfish() -> None:
+    """Restart Stockfish engine after consecutive failures."""
+    engine: EngineService = services["engine"]
+    log.warning("Restarting Stockfish engine due to consecutive failures")
+    with engine._locked:
+        if engine.stockfish is not None:
+            engine.stockfish.close()
+            engine.stockfish = None
+        # Force reinitialization on next use
+        engine._ensure_stockfish()
+    _engine_health["stockfish_restarts"] += 1
+    _engine_health["last_restart"] = datetime.now(timezone.utc).isoformat()
+    _engine_health["consecutive_failures"] = 0
+
+
+async def _get_engine_health() -> dict[str, Any]:
+    """Get engine health status."""
+    engine: EngineService = services["engine"]
+    return {
+        **_engine_health,
+        "active_engine": engine.active_engine_name(),
+        "has_stockfish": engine.has_stockfish(),
+        "stockfish_path": engine.stockfish_path(),
+        "ongoing_analyses": len(_ongoing_analyses),
+    }
+
+
 app = FastAPI(title="Grandmaster Chess Studio API", version="1.1.0", lifespan=lifespan)
+
 _FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 _FRONTEND_AVAILABLE = _FRONTEND_DIST.is_dir()
 if _FRONTEND_AVAILABLE:
@@ -350,7 +455,7 @@ def _record_move(move: str, source: str) -> dict[str, Any]:
     return _state_to_dict(gm.session.state, gm)
 
 
-def _engine_reply() -> dict[str, Any] | None:
+async def _engine_reply() -> dict[str, Any] | None:
     gm: GameManager = services["game_manager"]
     engine: EngineService = services["engine"]
     if not gm.engine_turn():
@@ -358,11 +463,25 @@ def _engine_reply() -> dict[str, Any] | None:
     state = gm.session.state
     if state.is_game_over:
         return None
-    move = engine.best_move(
-        state,
-        time_ms=gm.session.engine_time_ms,
-        depth=gm.session.engine_depth,
-    )
+    time_ms = gm.session.engine_time_ms
+    depth = gm.session.engine_depth
+    try:
+        move = await asyncio.wait_for(
+            asyncio.to_thread(engine.best_move, state, time_ms, depth),
+            timeout=(time_ms / 1000.0 + 30.0) if time_ms else 60.0,
+        )
+    except asyncio.TimeoutError:
+        log.warning("Engine reply timed out (time_ms=%s)", time_ms)
+        _engine_health["consecutive_failures"] += 1
+        if _engine_health["consecutive_failures"] >= 3:
+            await _restart_stockfish()
+        return None
+    except Exception:
+        log.exception("Engine reply failed")
+        _engine_health["consecutive_failures"] += 1
+        if _engine_health["consecutive_failures"] >= 3:
+            await _restart_stockfish()
+        return None
     if not move:
         return None
     if not state.is_legal(move):
@@ -375,6 +494,8 @@ def _engine_reply() -> dict[str, Any] | None:
     except Exception:
         log.exception("Engine move could not be applied: %s", move)
         return None
+    _engine_health["consecutive_failures"] = 0
+    _engine_health["last_analysis_time"] = datetime.now(timezone.utc).isoformat()
     return _state_to_dict(gm.session.state, gm)
 
 
@@ -448,7 +569,7 @@ async def new_game(payload: dict[str, Any] | None = None) -> dict[str, Any]:
     state = _new_session(payload or {})
     gm: GameManager = services["game_manager"]
     if gm.engine_turn():
-        reply = await asyncio.to_thread(_engine_reply)
+        reply = await _engine_reply()
         if reply:
             state = reply
     await _broadcast_state()
@@ -472,7 +593,7 @@ async def make_move(payload: dict[str, Any]) -> dict[str, Any]:
             _background_tasks.add(task)
             task.add_done_callback(_background_tasks.discard)
         else:
-            reply = _engine_reply()
+            reply = await _engine_reply()
             if reply:
                 result = reply
                 await _broadcast_state()
@@ -480,7 +601,7 @@ async def make_move(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _background_engine_reply() -> None:
-    reply = await asyncio.to_thread(_engine_reply)
+    reply = await _engine_reply()
     if reply:
         await _broadcast_state()
     _broadcast_clock()
@@ -503,7 +624,7 @@ async def redo(payload: dict[str, Any] | None = None) -> dict[str, Any]:
     gm: GameManager = services["game_manager"]
     gm.redo(plies=int((payload or {}).get("plies", 1)))
     if gm.engine_turn():
-        await asyncio.to_thread(_engine_reply)
+        await _engine_reply()
     await _broadcast_state()
     return _state_to_dict(gm.session.state, gm)
 
@@ -638,6 +759,17 @@ async def engine_info() -> dict[str, Any]:
     }
 
 
+@app.get("/api/engine/health")
+async def engine_health() -> dict[str, Any]:
+    return await _get_engine_health()
+
+
+@app.post("/api/engine/restart")
+async def engine_restart() -> dict[str, Any]:
+    await _restart_stockfish()
+    return {"status": "restarted", "health": await _get_engine_health()}
+
+
 @app.get("/api/engine/analyse")
 async def engine_analyse(
     fen: str,
@@ -651,9 +783,9 @@ async def engine_analyse(
         state = GameState.from_fen(fen)
     except Exception as exc:
         return JSONResponse(status_code=400, content={"error": str(exc)})
-    result = await asyncio.to_thread(
-        engine.analyse, state, depth, time_ms, nodes, multipv or 3
-    )
+    multipv = multipv or 3
+    key = _make_analysis_key(fen, depth, time_ms, nodes, multipv)
+    result = await _run_analysis_with_tracking(key, engine, state, depth, time_ms, nodes, multipv)
     return _analysis_to_dict(result)
 
 
@@ -664,14 +796,12 @@ async def engine_analyse_post(payload: dict[str, Any]) -> dict[str, Any]:
         state = GameState.from_fen(payload["fen"])
     except Exception as exc:
         return JSONResponse(status_code=400, content={"error": str(exc)})
-    result = await asyncio.to_thread(
-        engine.analyse,
-        state,
-        payload.get("depth"),
-        payload.get("time_ms"),
-        payload.get("nodes"),
-        payload.get("multipv", 3),
-    )
+    depth = payload.get("depth")
+    time_ms = payload.get("time_ms")
+    nodes = payload.get("nodes")
+    multipv = payload.get("multipv", 3)
+    key = _make_analysis_key(state.fen, depth, time_ms, nodes, multipv)
+    result = await _run_analysis_with_tracking(key, engine, state, depth, time_ms, nodes, multipv)
     return _analysis_to_dict(result)
 
 
@@ -997,7 +1127,7 @@ async def _after_change() -> None:
     await _broadcast_state()
     gm: GameManager = services["game_manager"]
     if gm.engine_turn():
-        reply = await asyncio.to_thread(_engine_reply)
+        reply = await _engine_reply()
         if reply:
             await _broadcast_state()
 
@@ -1051,7 +1181,7 @@ async def _handle_ws_message(message: dict[str, Any], broadcaster: Broadcaster) 
             return
         await _broadcast_state()
         if gm.engine_turn():
-            reply = await asyncio.to_thread(_engine_reply)
+            reply = await _engine_reply()
             if reply:
                 await _broadcast_state()
     elif action == "undo":
@@ -1084,17 +1214,32 @@ async def _handle_ws_message(message: dict[str, Any], broadcaster: Broadcaster) 
         gm.resume_clock()
         await _broadcast_state()
     elif action == "analyse":
-        result = await asyncio.to_thread(
-            engine.analyse,
-            GameState.from_fen(message["fen"]),
-            message.get("depth"),
-            message.get("time_ms"),
-            None,
-            message.get("multipv", 3),
-        )
-        await broadcaster.broadcast(
-            {"type": "analysis", "payload": _analysis_to_dict(result)}
-        )
+        fen = message.get("fen")
+        if not fen:
+            await broadcaster.broadcast({"type": "error", "error": "Missing fen for analyse"})
+        else:
+            try:
+                state = GameState.from_fen(fen)
+            except Exception as exc:
+                await broadcaster.broadcast({"type": "error", "error": str(exc)})
+            else:
+                depth = message.get("depth")
+                time_ms = message.get("time_ms")
+                nodes = message.get("nodes")
+                multipv = message.get("multipv", 3)
+                key = _make_analysis_key(fen, depth, time_ms, nodes, multipv)
+                try:
+                    result = await _run_analysis_with_tracking(key, engine, state, depth, time_ms, nodes, multipv)
+                    await broadcaster.broadcast(
+                        {"type": "analysis", "payload": _analysis_to_dict(result)}
+                    )
+                except asyncio.CancelledError:
+                    log.info("Analysis cancelled via WebSocket for key: %s", key)
+                except asyncio.TimeoutError:
+                    await broadcaster.broadcast({"type": "error", "error": "Analysis timed out"})
+                except Exception as exc:
+                    log.exception("WebSocket analysis failed")
+                    await broadcaster.broadcast({"type": "error", "error": str(exc)})
     elif action == "ping":
         await broadcaster.broadcast({"type": "pong"})
     else:

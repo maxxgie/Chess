@@ -29,6 +29,7 @@ import { ThemeProvider, useTheme } from "@/context/ThemeContext";
 import { useWebSocket } from "@/useWebSocket";
 import { playTone } from "@/useSound";
 import { useMeasure } from "@/useMeasure";
+import { moveLog, stateLog, engineLog, wsLog, uiLog } from "@/useGameLog";
 import type {
   AnalysisResult,
   AppSettings,
@@ -251,10 +252,20 @@ function AppInner() {
   const clockAnchor = useRef<{ at: number; white: number; black: number } | null>(null);
   const stateRef = useRef<GameStateDTO | null>(null);
   stateRef.current = state;
+  const lastAppliedStateKey = useRef<string>("");
 
   const applyState = useCallback((next: GameStateDTO) => {
-    setState(next);
+    // State deduplication: ignore duplicate state updates from WebSocket and polling
     const clock = next.clock;
+    const key = `${next.fen}|${next.ply}|${next.result}|${next.draw_offer ?? ""}|${next.engine_thinking ? 1 : 0}|${clock?.white_ms ?? 0}|${clock?.black_ms ?? 0}`;
+    if (key === lastAppliedStateKey.current) {
+      stateLog.deduplicated(key);
+      return;
+    }
+    lastAppliedStateKey.current = key;
+
+    stateLog.applied(next.fen, next.ply);
+    setState(next);
     if (clock?.enabled && clock.running && clock.active_color) {
       clockAnchor.current = {
         at: performance.now(),
@@ -270,11 +281,17 @@ function AppInner() {
 
   // ----------------------------------------------------------- websocket bridge
   const onWsMessage = useCallback((message: Record<string, unknown>) => {
+    wsLog.message_received(message.type as string, message);
     if (message.type === "state" && message.payload) {
-      applyState(message.payload as GameStateDTO);
+      const payload = message.payload as GameStateDTO;
+      stateLog.received("websocket", payload.fen, payload.ply, false);
+      applyState(payload);
     } else if (message.type === "analysis" && message.payload) {
-      setAnalysis(message.payload as AnalysisResult);
+      const payload = message.payload as AnalysisResult;
+      engineLog.search_completed(payload.fen, payload.depth, payload.lines[0]?.score_cp ?? 0, payload.nodes, payload.elapsed_ms);
+      setAnalysis(payload);
     } else if (message.type === "error" && typeof message.error === "string") {
+      wsLog.send_failed("error", message.error);
       setError(message.error);
     }
   }, [applyState]);
@@ -301,6 +318,7 @@ function AppInner() {
         const key = `${next.fen}|${next.ply}|${next.result}|${next.draw_offer ?? ""}|${next.engine_thinking ? 1 : 0}|${next.clock?.white_ms ?? 0}|${next.clock?.black_ms ?? 0}`;
         if (key !== lastKey) {
           lastKey = key;
+          stateLog.received("polling", next.fen, next.ply, false);
           applyState(next);
         }
       } catch {
@@ -536,18 +554,30 @@ function AppInner() {
     if (next.is_game_over) setLibraryRefresh((value) => value + 1);
   }, [applyState]);
 
+  const lastSubmittedMove = useRef<string>("");
+
   const submitMove = useCallback(async (move: string) => {
+    // Move submission guard: prevent duplicate submissions of the same move
+    if (move === lastSubmittedMove.current) {
+      moveLog.duplicate_suppressed(move);
+      return;
+    }
+    lastSubmittedMove.current = move;
+    moveLog.submitted(move, "human", state?.moves?.length ?? 0);
+
     try {
       const next = await api.makeMove(move) as GameStateDTO;
+      moveLog.applied(move, next.fen, next.ply);
       applyGameState(next);
       setSelectedSquare(null);
       setPromotion(null);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Illegal move";
+      moveLog.rejected(move, message);
       setError(message.includes("409") || message.includes("400") ? "That move is not legal in this position." : message);
       await refreshState();
     }
-  }, [applyGameState, refreshState]);
+  }, [applyGameState, refreshState, state?.moves?.length]);
 
   // Puzzle mode self-heals: if the live game was replaced out-of-band (e.g. a
   // new game started from another client, or a replay/study line loaded), the
@@ -609,11 +639,13 @@ function AppInner() {
   }, [puzzle, applyGameState, applyState]);
 
   const onSquareDrop = useCallback(async (from: string, to: string) => {
+    uiLog.square_drop(from, to, parseFen(displayFen)[from] ?? "");
     if (!state || state.is_game_over) return;
     if (inReplay || isReviewing) return;
     const candidates = (state.legal_uci ?? []).filter((uci) => uci.startsWith(from));
     const matching = candidates.filter((uci) => uci.slice(2, 4) === to);
     if (matching.length === 0) {
+      moveLog.rejected(`${from}${to}`, "No legal move from square");
       setSelectedSquare(null);
       return;
     }
@@ -621,6 +653,7 @@ function AppInner() {
     const piece = parseFen(displayFen)[from];
     const isPromotion = matching.some((uci) => uci.length === 5);
     if (isPromotion && piece && piece.toLowerCase() === "p" && rank === (piece === "P" ? "7" : "2") && (to[1] === "8" || to[1] === "1")) {
+      uiLog.promotion_opened(from, to, piece === "P" ? "white" : "black");
       setPromotion({ from, to, color: piece === "P" ? "white" : "black" });
       setSelectedSquare(from);
       void [file];
@@ -636,6 +669,7 @@ function AppInner() {
 
   const onPromotionPick = useCallback(async (pieceSymbol: string) => {
     if (!promotion) return;
+    uiLog.promotion_picked(pieceSymbol);
     const choice = pieceSymbol.toLowerCase();
     const uci = `${promotion.from}${promotion.to}${choice}`;
     const legal = (state?.legal_uci ?? []).includes(uci);
@@ -678,6 +712,7 @@ function AppInner() {
     setPracticeOpening(null);
     setSelectedSquare(null);
     setPromotion(null);
+    lastSubmittedMove.current = "";
     try {
       const isEngine = options.mode === "engine";
       const next = await api.newGame({
